@@ -134,8 +134,8 @@ const MODELS := {
 	Kind.GIANT: "res://models/jumbo.glb",
 	Kind.HOUND: "res://models/howler.glb",
 }
-## A move a model doesn't have is played with one it does (Howler came from Meshy with only a
-## walk and a run): [stand-in, playback speed].
+## A move a model doesn't have is played with one it does (Howler came from Meshy with no bite
+## or howl): [stand-in, playback speed].
 const CLIP_STAND_INS := {
 	"idle": ["walk", 0.15],
 	"attack": ["run", 1.6],
@@ -1385,7 +1385,7 @@ func _play_clip(clip: String, blend: float, speed: float) -> void:
 ## The jump scare when it catches you (models only): it turns on you, screams, and lunges at the
 ## camera. The level points its camera at scare_camera_position() / face_position() meanwhile.
 func has_scare_scene() -> bool:
-	return _model_anim != null and _model_anim.has_animation("bite")
+	return _model_anim != null and (_model_anim.has_animation("bite") or _model_anim.has_animation("attack"))
 
 
 func jump_scare(player_pos: Vector3) -> void:
@@ -1397,16 +1397,24 @@ func jump_scare(player_pos: Vector3) -> void:
 	var forward := _facing()
 	var face := face_position()
 	_scare_cam = face + forward * maxf(1.4, model_top() * 0.55) + Vector3(0, -0.25, 0)
-	if _model_anim.has_animation("scream"):
-		_play_clip("scream", 0.08, 1.4)
-		_model_anim.seek(0.6, true)
+	_scare_cam.y = maxf(_scare_cam.y, global_position.y + model_top() * 0.6)   # not from the floor when a low dog catches you
+	# scream (or its stand-in), then bite - or, with no bite (Howler), its pounce, slowed down
+	_play_clip("scream", 0.08, 1.4)
+	_seek_clip(0.6)
 	_play("snarl", 10.0, 0.6)
 	var tween := create_tween()
 	tween.tween_interval(0.6)
 	tween.tween_callback(func():
-		_play_clip("bite", 0.1, 1.5)
-		_model_anim.seek(0.5, true)
+		var has_bite := _model_anim.has_animation("bite")
+		_play_clip("bite", 0.1, 1.5 if has_bite else 0.5)
+		_seek_clip(0.5 if has_bite else 0.0)
 		_play("growl", 12.0, 0.8))
+
+
+## Jump into the playing clip, but never past its middle (some moves are very short).
+func _seek_clip(t: float) -> void:
+	var length := _model_anim.get_animation(_anim_now).length if _model_anim.has_animation(_anim_now) else 0.0
+	_model_anim.seek(minf(t, length * 0.5), true)
 
 
 func face_position() -> Vector3:

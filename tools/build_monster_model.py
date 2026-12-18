@@ -28,7 +28,7 @@ MESHY_CLIPS = [("idle", ["idle", "stand", "breath", "sniff", "look"]), ("walk", 
 
 # the body: <name>.fbx or <name>-tpose.fbx, whichever was downloaded WITH skin
 meshes = []
-GLBS = sorted(glob.glob(os.path.join(SRC, "*.glb")))
+GLBS = sorted(glob.glob(os.path.join(SRC, "*.glb")), key=os.path.getmtime, reverse=True)   # the newest download
 for body in [NAME + "-tpose.fbx", NAME + ".fbx"]:
     if not os.path.exists(os.path.join(SRC, body)):
         continue
