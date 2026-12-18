@@ -4,6 +4,9 @@
 #   python tools/build_monster_model.py jumbo 12000  ->  models/jumbo.glb (12k triangles)
 # Reads models/<name>/<name>.fbx or <name>-tpose.fbx (Mixamo download WITH skin) and the moves next to it
 # (<name>-idle, -walk/-walking, -run/-running, -attack, -scream, -bite .fbx, WITHOUT skin).
+# Or, for a monster rigged and animated in Meshy itself (like Howler, on Meshy's dog skeleton): one
+# models/<name>/*.glb downloaded as "Rigged Character, All Added, Single file" - its moves are
+# renamed by what they're called (Walking -> walk, Pounce -> attack, Howl -> scream...).
 # Cuts the mesh down to N triangles (default 15000), shrinks the texture to 2048, uses a loose
 # .png/.jpg in the folder as the colours if the FBX has none, takes the travel out of walk/run
 # (the game moves the monster), and packs every move as a named animation.
@@ -18,8 +21,14 @@ OUT = os.path.join(ROOT, NAME + ".glb")
 CLIPS = {"idle": ["idle"], "walk": ["walk", "walking"], "run": ["run", "running"],
          "attack": ["attack"], "scream": ["scream"], "bite": ["bite"]}
 
+# Meshy's move names -> the game's
+MESHY_CLIPS = [("idle", ["idle", "stand", "breath", "sniff", "look"]), ("walk", ["walk"]), ("run", ["run", "gallop", "sprint"]),
+               ("bite", ["bite", "chomp", "snap"]), ("scream", ["howl", "scream", "roar", "bark", "growl"]),
+               ("attack", ["attack", "pounce", "jump", "leap", "swipe", "lunge", "strike"])]
+
 # the body: <name>.fbx or <name>-tpose.fbx, whichever was downloaded WITH skin
 meshes = []
+GLBS = sorted(glob.glob(os.path.join(SRC, "*.glb")))
 for body in [NAME + "-tpose.fbx", NAME + ".fbx"]:
     if not os.path.exists(os.path.join(SRC, body)):
         continue
@@ -29,10 +38,17 @@ for body in [NAME + "-tpose.fbx", NAME + ".fbx"]:
     if meshes:
         print("body from", body)
         break
+if not meshes and GLBS:
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=GLBS[0])
+    meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH']
+    print("body and moves from", os.path.basename(GLBS[0]))
 if not meshes:
     sys.exit("no body found: download %s from Mixamo again WITH skin" % NAME)
+FROM_GLB = not any(os.path.exists(os.path.join(SRC, b)) for b in [NAME + "-tpose.fbx", NAME + ".fbx"])
+meshy_actions = list(bpy.data.actions) if FROM_GLB else []
 arm = next(o for o in bpy.context.scene.objects if o.type == 'ARMATURE')
-if arm.animation_data and arm.animation_data.action:
+if arm.animation_data and arm.animation_data.action and not FROM_GLB:
     bpy.data.actions.remove(arm.animation_data.action)
 
 # decimate (keeps the skin weights)
@@ -89,7 +105,24 @@ def all_fcurves(act):
 
 if not arm.animation_data:
     arm.animation_data_create()
-for clip, names in CLIPS.items():
+if FROM_GLB:
+    for t in list(arm.animation_data.nla_tracks):
+        arm.animation_data.nla_tracks.remove(t)
+    taken = set()
+    for act in meshy_actions:
+        low = act.name.lower()
+        clip = next((c for c, words in MESHY_CLIPS if c not in taken and any(w in low for w in words)), None)
+        if clip is None:
+            print("skipped move", act.name, "(no game use for it)")
+            continue
+        taken.add(clip)
+        print(clip, "from", act.name)
+        act.name = clip
+        act.use_fake_user = True
+        track = arm.animation_data.nla_tracks.new()
+        track.name = clip
+        track.strips.new(clip, int(act.frame_range[0]), act)
+for clip, names in ([] if FROM_GLB else CLIPS.items()):
     path = next((os.path.join(SRC, "%s-%s.fbx" % (NAME, n)) for n in names
                  if os.path.exists(os.path.join(SRC, "%s-%s.fbx" % (NAME, n)))), None)
     if not path:

@@ -12,3 +12,4 @@ build/
 models/*/*.fbx
 models/*/*.png
 models/*/*.jpg
+models/*/*.glb

@@ -9,6 +9,7 @@ extends CharacterBody3D
 ##   PLANT     Natchee  a flower with ONE big eye, petals like wings, leaf arms and
 ##                      five roots it crawls on - it stands rooted, then scuttles   (map letter N, chapter 3+)
 ##   HOUND     Howler   a low, fast, four-legged thing with ears and a lot of teeth (map letter D, chapter 4+)
+##                      (a real model once models/howler.glb exists: made, rigged and animated in Meshy)
 ##   SPIDER    Skitter  a wide black thing on six legs with a face full of eyes     (map letter K, chapter 6+)
 ##   BLOB      Gloop    a glowing green heap from the lab tanks that slides after you (map letter G, chapter 8)
 ## A chapter never has two of the same kind: each one is a character, and you meet more of them
@@ -131,11 +132,24 @@ var _jaw: Node3D
 const MODELS := {
 	Kind.TALL_ONE: "res://models/banbo.glb",
 	Kind.GIANT: "res://models/jumbo.glb",
+	Kind.HOUND: "res://models/howler.glb",
+}
+## A move a model doesn't have is played with one it does (Howler came from Meshy with only a
+## walk and a run): [stand-in, playback speed].
+const CLIP_STAND_INS := {
+	"idle": ["walk", 0.15],
+	"attack": ["run", 1.6],
+	"scream": ["idle", 1.0],
+	"bite": ["attack", 1.0],
 }
 ## How fast the walk / run cycles cover ground at speed 1, in body-heights per second
 ## (measured from the planted foot) - the game's speed divided by this sets the playback speed.
 const MODEL_WALK_PACE := 0.61
 const MODEL_RUN_PACE := 1.05
+## Kinds whose clips cover ground at another pace (Howler's long dog legs): [walk, run].
+const MODEL_PACES := {
+	Kind.HOUND: [0.82, 1.9],
+}
 ## The attack clip: the arms start going up at _attack_raise and slam down at _attack_slam (seconds
 ## into the clip). Measured from the hands when the model loads, so any Mixamo attack works.
 var _attack_raise := 0.6
@@ -1216,9 +1230,19 @@ func _build_model(path: String) -> void:
 				mi.set_surface_override_material(i, mat)
 	# measure: how high does the top of its head get in any of its moves? That height is what has
 	# to fit under the ceiling (a scream or a wind-up stands up taller than the idle).
+	# Mixamo skeletons have a bone at the top of the head and hands; others (Meshy's dog) don't,
+	# so the top is the highest bone of all and the attack is followed by the head.
 	var top_bone := skeleton.find_bone("mixamorig_HeadTop_End")
+	var swing_bones: Array[int] = []
+	for bone in ["mixamorig_LeftHand", "mixamorig_RightHand"]:
+		if skeleton.find_bone(bone) >= 0:
+			swing_bones.append(skeleton.find_bone(bone))
+	var head_bone := _first_bone(skeleton, ["mixamorig_Head", "head", "Head"])
+	if swing_bones.is_empty() and head_bone >= 0:
+		swing_bones.append(head_bone)
 	var to_model := _model.transform.affine_inverse() * _visual.global_transform.affine_inverse()
 	var tops := {}
+	var bottom := 0.0   # Mixamo puts the feet at 0; others are measured (lowest bone in any move)
 	for clip in ["idle", "walk", "run", "attack", "scream", "bite"]:
 		if not _model_anim.has_animation(clip):
 			continue
@@ -1229,37 +1253,59 @@ func _build_model(path: String) -> void:
 		var hands: Array[float] = []
 		while t <= length:
 			_model_anim.seek(t, true)
-			top = maxf(top, (to_model * skeleton.global_transform * skeleton.get_bone_global_pose(top_bone)).origin.y)
+			if top_bone >= 0:
+				top = maxf(top, (to_model * skeleton.global_transform * skeleton.get_bone_global_pose(top_bone)).origin.y)
+			else:
+				for b in skeleton.get_bone_count():
+					var y := (to_model * skeleton.global_transform * skeleton.get_bone_global_pose(b)).origin.y
+					top = maxf(top, y)
+					bottom = minf(bottom, y)
 			if clip == "attack":
 				var hy := -INF
-				for hand in ["mixamorig_LeftHand", "mixamorig_RightHand"]:
-					hy = maxf(hy, (to_model * skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(hand))).origin.y)
+				for b in swing_bones:
+					hy = maxf(hy, (to_model * skeleton.global_transform * skeleton.get_bone_global_pose(b)).origin.y)
 				hands.append(hy)
 			t += 0.05
 		tops[clip] = top
 		if clip == "attack":
 			_measure_attack(hands, 0.05)
+	for clip in tops:
+		tops[clip] -= bottom
 	var top_y: float = 0.0
 	for clip in tops:
 		if clip != "run":
 			top_y = maxf(top_y, tops[clip])
 	# a run that leaps well above its own standing height looks like hopping indoors: walk faster instead
-	_model_runs = tops.has("run") and tops["run"] < top_y * 1.08
-	_model_anim.play("idle")
+	_model_runs = tops.has("run") and (tops["run"] < top_y * 1.08 or top_bone < 0)   # a dog's gallop leaps, and that's fine
+	_anim_now = ""
+	_play_clip("idle", 0.0, 1.0)
 	_model_anim.seek(0.0, true)
 	_model.scale = Vector3.ONE * (_height / maxf(top_y, 0.0001))
-	_anim_now = "idle"
+	_model.position.y = -bottom * _model.scale.y   # feet on the floor
 	# the face: a bone attachment on the head, with a dim light so the skull shows up close
 	var head := BoneAttachment3D.new()
-	head.bone_name = "mixamorig_Head"
+	head.bone_name = skeleton.get_bone_name(head_bone) if head_bone >= 0 else skeleton.get_bone_name(0)
 	skeleton.add_child(head)
 	_model_face = head
 	var light := OmniLight3D.new()
 	light.light_color = Color("ffd8c0")
 	light.light_energy = 0.6
 	light.omni_range = 2.5
-	light.position = Vector3(0, 0, 6.0)   # in front of the face (bone space is tiny: the model is scaled up)
-	head.add_child(light)
+	if head.bone_name.begins_with("mixamorig"):
+		light.position = Vector3(0, 0, 6.0)   # in front of the face (bone space is tiny: the model is scaled up)
+		head.add_child(light)
+	else:
+		# other skeletons point their bones every which way: hang the light in front of the face instead
+		_visual.add_child(light)
+		light.position = Vector3(0, _height * 0.8, _height * 0.9)
+
+
+func _first_bone(skeleton: Skeleton3D, names: Array) -> int:
+	for bone_name in names:
+		var i := skeleton.find_bone(bone_name)
+		if i >= 0:
+			return i
+	return -1
 
 
 ## Find the swing in the attack clip from how high the hands are over time: the arms go up to a
@@ -1315,7 +1361,8 @@ func _animate_model(delta: float) -> void:
 	elif attack == Attack.NONE:
 		if walking:
 			var run := _model_runs and ground_speed > (wander_speed + chase_speed) * 0.5
-			var pace := (MODEL_RUN_PACE if run else MODEL_WALK_PACE) * height
+			var paces: Array = MODEL_PACES.get(kind, [MODEL_WALK_PACE, MODEL_RUN_PACE])
+			var pace: float = (paces[1] if run else paces[0]) * height
 			_play_clip("run" if run else "walk", 0.25, clampf(ground_speed / pace, 0.5, 1.8 if run else 2.4))
 		else:
 			_play_clip("idle", 0.35, 1.0)
@@ -1323,6 +1370,11 @@ func _animate_model(delta: float) -> void:
 
 
 func _play_clip(clip: String, blend: float, speed: float) -> void:
+	for i in 3:
+		if _model_anim.has_animation(clip) or not CLIP_STAND_INS.has(clip):
+			break
+		speed *= CLIP_STAND_INS[clip][1]
+		clip = CLIP_STAND_INS[clip][0]
 	_model_anim.speed_scale = speed
 	if _anim_now == clip:
 		return
