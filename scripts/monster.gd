@@ -4,6 +4,7 @@ extends CharacterBody3D
 ##                      a red bow tie. A real model (models/banbo.glb, made in Meshy, animated in
 ##                      Mixamo) - the old teal one built from shapes is the fallback   (map letter M)
 ##   GIANT     Jumbo    a huge green brute with tiny eyes and fists like rocks     (map letter J)
+##                      (a real model too once models/jumbo.glb exists)
 ##   BIRD      Opi      a lanky yellow bird with long orange legs and a beak       (map letter O, retired)
 ##   PLANT     Natchee  a flower with ONE big eye, petals like wings, leaf arms and
 ##                      five roots it crawls on - it stands rooted, then scuttles   (map letter N, chapter 3+)
@@ -124,16 +125,21 @@ var _eye: Node3D                      # a single big eye (Natchee): it widens wh
 var _body: Node3D                     # the blob: squashes and stretches as it moves
 var _jaw: Node3D
 
-## Kinds with a real animated model (Banbo): an AnimationPlayer instead of shape-limbs.
-## Made in Meshy, rigged + animated in Mixamo, packed by tools/build_banbo.py.
-const BANBO_MODEL := "res://models/banbo.glb"
+## Kinds with a real animated model: an AnimationPlayer instead of shape-limbs. Made in Meshy,
+## rigged + animated in Mixamo, packed by tools/build_monster_model.py. If a file is missing,
+## that kind falls back to its old shape-built body.
+const MODELS := {
+	Kind.TALL_ONE: "res://models/banbo.glb",
+	Kind.GIANT: "res://models/jumbo.glb",
+}
 ## How fast the walk / run cycles cover ground at speed 1, in body-heights per second
 ## (measured from the planted foot) - the game's speed divided by this sets the playback speed.
 const MODEL_WALK_PACE := 0.61
 const MODEL_RUN_PACE := 1.05
-## The attack clip: the arms start going up at RAISE and slam down at SLAM (seconds into the clip).
-const MODEL_ATTACK_RAISE := 0.6
-const MODEL_ATTACK_SLAM := 1.65
+## The attack clip: the arms start going up at _attack_raise and slam down at _attack_slam (seconds
+## into the clip). Measured from the hands when the model loads, so any Mixamo attack works.
+var _attack_raise := 0.6
+var _attack_slam := 1.65
 var _model: Node3D
 var _model_anim: AnimationPlayer
 var _model_face: Node3D          # follows the head bone (the jump scare camera looks at it)
@@ -1012,6 +1018,11 @@ func _pick_search_target() -> void:
 func _build() -> void:
 	_visual = Node3D.new()
 	add_child(_visual)
+	if MODELS.has(kind) and ResourceLoader.exists(MODELS[kind]):
+		_build_model(MODELS[kind])
+		_fit_under_ceiling()
+		_grow()
+		return
 	match kind:
 		Kind.GIANT:
 			_build_giant()
@@ -1026,10 +1037,7 @@ func _build() -> void:
 		Kind.BLOB:
 			_build_blob()
 		_:
-			if ResourceLoader.exists(BANBO_MODEL):
-				_build_model(BANBO_MODEL)
-			else:
-				_build_tall_one()
+			_build_tall_one()
 	_fit_under_ceiling()
 	_grow()
 
@@ -1186,7 +1194,7 @@ func _build_tall_one() -> void:
 	_visual.add_child(_right_leg)
 
 
-## A real model (see BANBO_MODEL): scaled so its head reaches _height, its own animations,
+## A real model (see MODELS): scaled so its head reaches _height, its own animations,
 ## a light on its face so you can see the skull side when it's close.
 func _build_model(path: String) -> void:
 	_model = (load(path) as PackedScene).instantiate()
@@ -1218,11 +1226,19 @@ func _build_model(path: String) -> void:
 		var top := 0.0
 		var t := 0.0
 		var length := _model_anim.get_animation(clip).length
+		var hands: Array[float] = []
 		while t <= length:
 			_model_anim.seek(t, true)
 			top = maxf(top, (to_model * skeleton.global_transform * skeleton.get_bone_global_pose(top_bone)).origin.y)
-			t += 0.1
+			if clip == "attack":
+				var hy := -INF
+				for hand in ["mixamorig_LeftHand", "mixamorig_RightHand"]:
+					hy = maxf(hy, (to_model * skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(hand))).origin.y)
+				hands.append(hy)
+			t += 0.05
 		tops[clip] = top
+		if clip == "attack":
+			_measure_attack(hands, 0.05)
 	var top_y: float = 0.0
 	for clip in tops:
 		if clip != "run":
@@ -1246,6 +1262,34 @@ func _build_model(path: String) -> void:
 	head.add_child(light)
 
 
+## Find the swing in the attack clip from how high the hands are over time: the arms go up to a
+## peak, then the slam is where they've come most of the way back down.
+func _measure_attack(hands: Array[float], step: float) -> void:
+	if hands.size() < 4:
+		return
+	var peak := 0
+	for i in int(hands.size() * 0.75):
+		if hands[i] > hands[peak]:
+			peak = i
+	var low_before: float = hands[0]
+	for i in peak:
+		low_before = minf(low_before, hands[i])
+	var low_after: float = hands[peak]
+	for i in range(peak, hands.size()):
+		low_after = minf(low_after, hands[i])
+	var raise := 0
+	for i in peak:
+		if hands[i] <= low_before + (hands[peak] - low_before) * 0.25:
+			raise = i
+	var slam := hands.size() - 1
+	for i in range(peak, hands.size()):
+		if hands[i] <= low_after + (hands[peak] - low_after) * 0.25:
+			slam = i
+			break
+	_attack_raise = raise * step
+	_attack_slam = maxf(slam * step, _attack_raise + 0.2)
+
+
 ## Model kinds: pick the clip from what it's doing, and pace walk/run to how fast it's really going.
 func _animate_model(delta: float) -> void:
 	var v := get_real_velocity()
@@ -1263,9 +1307,9 @@ func _animate_model(delta: float) -> void:
 	var height := model_top()
 	if attack == Attack.WINDUP and _last_attack != Attack.WINDUP:
 		# arms up now, slam exactly when the strike lands (so dodging feels the same as ever)
-		var speed := (MODEL_ATTACK_SLAM - MODEL_ATTACK_RAISE) / maxf(windup_time + strike_time, 0.1)
+		var speed := (_attack_slam - _attack_raise) / maxf(windup_time + strike_time, 0.1)
 		_play_clip("attack", 0.12, speed)
-		_model_anim.seek(MODEL_ATTACK_RAISE, true)
+		_model_anim.seek(_attack_raise, true)
 	elif attack == Attack.RECOVER and _last_attack != Attack.RECOVER:
 		_model_anim.speed_scale = 1.0
 	elif attack == Attack.NONE:
