@@ -8,8 +8,11 @@ build/
 *.xcresult
 # OS
 .DS_Store
-# Mixamo/Meshy downloads stay on the Mac (big; tools/build_monster_model.py turns them into models/<name>.glb)
+# Mixamo/Meshy downloads stay on the Mac (big; tools/build_monster_model.py turns them into models/<name>.glb,
+# tools/build_prop.py turns models/props/<name>.glb into props/<name>.glb)
 models/*/*.fbx
 models/*/*.png
 models/*/*.jpg
 models/*/*.glb
+# ...but the textures keep their import settings (GPU-compressed for the iPhone, normal maps marked)
+!textures/**/*.import
