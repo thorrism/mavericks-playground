@@ -5,7 +5,8 @@ extends CharacterBody3D
 ##                      Mixamo) - the old teal one built from shapes is the fallback   (map letter M)
 ##   GIANT     Jumbo    a huge green brute with tiny eyes and fists like rocks     (map letter J)
 ##                      (a real model too once models/jumbo.glb exists)
-##   BIRD      Opi      a lanky yellow bird with long orange legs and a beak       (map letter O, retired)
+##   BIRD      Opi      a bloody bird monster (models/opi.glb) - back from retirement in
+##                      chapter 1; the old lanky yellow shape-bird is the fallback (map letter O)
 ##   PLANT     Natchee  a flower with ONE big eye, petals like wings, leaf arms and
 ##                      five roots it crawls on - it stands rooted, then scuttles   (map letter N, chapter 3+)
 ##   HOUND     Howler   a low, fast, four-legged thing with ears and a lot of teeth (map letter D, chapter 4+)
@@ -133,6 +134,7 @@ const MODELS := {
 	Kind.TALL_ONE: "res://models/banbo.glb",
 	Kind.GIANT: "res://models/jumbo.glb",
 	Kind.HOUND: "res://models/howler.glb",
+	Kind.BIRD: "res://models/opi.glb",
 }
 ## A move a model doesn't have is played with one it does (Howler came from Meshy with no bite
 ## or howl): [stand-in, playback speed].

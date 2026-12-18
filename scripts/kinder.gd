@@ -7,7 +7,7 @@ extends Node3D
 ##   W  low wall (only the drone can fly over it)
 ##   =  fence (you can jump over it - THEY just step over it)
 ##   T  toy to collect                         X  exit door (opens when all toys are found)
-##   M  Banbo (tall one)   J  Jumbo (giant)   O  Opi (bird, retired)   N  Natchee (one-eyed flower)
+##   M  Banbo (tall one)   J  Jumbo (giant)   O  Opi (bird)   N  Natchee (one-eyed flower)
 ##   D  Howler (four legs)  K  Skitter (six legs)  G  Gloop (lab slime)  - one of each kind per chapter, max
 ##   L  a flickering ceiling lamp (a street lamp outside)
 ##   H  a cupboard you can hide in (put it against a wall). Inside, THEY can't see you -

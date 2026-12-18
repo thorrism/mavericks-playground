@@ -124,7 +124,7 @@ func _test_kinder() -> void:
 	var kinds := {}
 	for m in monsters:
 		kinds[m.kind] = true
-	_check(kinds.size() == 2 and not kinds.has(2), "the tall one and the giant are in the level, the bird is not (%d kinds)" % kinds.size())
+	_check(kinds.size() == 3 and kinds.has(0) and kinds.has(1) and kinds.has(2), "Banbo, Jumbo and Opi are in the first level (%d kinds)" % kinds.size())
 	var shares_start := false
 	for m in monsters:
 		shares_start = shares_start or level.room_at(m.global_position) == level.room_at(robot.global_position)
