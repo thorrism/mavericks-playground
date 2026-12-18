@@ -8,3 +8,5 @@ build/
 *.xcresult
 # OS
 .DS_Store
+# Mixamo downloads stay on the Mac (big; tools/build_banbo.py turns them into models/banbo.glb)
+models/banbo/*.fbx

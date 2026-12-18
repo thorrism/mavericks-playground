@@ -135,11 +135,15 @@ func _test_kinder() -> void:
 		var has_audio := false
 		for child in m.get_children():
 			has_audio = has_audio or child is AudioStreamPlayer3D
-		_check(has_audio and m.find_children("*", "OmniLight3D", true, false).size() >= 2,
-			"%s has glowing eyes and its own 3D sound" % m.kind_name)
+		_check(has_audio and m.find_children("*", "OmniLight3D", true, false).size() >= (1 if m._model else 2),
+			"%s has glowing eyes (or a lit face) and its own 3D sound" % m.kind_name)
 		var top: float = m.model_top()
 		_check(top > 2.0 and top < level.wall_height - 0.1, "%s fits under the ceiling (top=%.2f m)" % [m.kind_name, top])
-		_check(m._left_knee != null and m._left_knee.get_parent() == m._left_leg, "%s has legs that bend at the knee" % m.kind_name)
+		if m._model:
+			_check(m._model_anim != null and m._model_anim.has_animation("walk") and m._model_anim.has_animation("attack"),
+				"%s is a real animated model (walk, run, attack...)" % m.kind_name)
+		else:
+			_check(m._left_knee != null and m._left_knee.get_parent() == m._left_leg, "%s has legs that bend at the knee" % m.kind_name)
 		if m.kind == 0:
 			tall = m
 		elif m.kind == 1:
@@ -423,11 +427,14 @@ func _test_kinder() -> void:
 	_check(monster.chasing and spotted[0] >= 1, "monster spots you and starts hunting")
 	_check(blood._text != "" and blood._letters.size() > 0, "bloody letters on screen: '%s'" % blood._text)
 	_check(blood._text.contains("BANBO") or not blood._text.contains("IT "), "the letters use its name, not 'it'")
-	var leg_before: float = monster._left_leg.rotation.x
+	var leg_before: float = 0.0 if monster._model else monster._left_leg.rotation.x
 	await _settle(30)
 	_check(vignette.material.get_shader_parameter("strength") > 0.1, "red creeps in from the screen edges while hunted")
 	_check(monster.global_position.distance_to(robot.global_position) < 5.0, "...and it closes in (%.1fm away)" % monster.global_position.distance_to(robot.global_position))
-	_check(absf(monster._left_leg.rotation.x - leg_before) > 0.05 or absf(monster._left_leg.rotation.x) > 0.1, "its legs swing as it walks (hip=%.2f)" % monster._left_leg.rotation.x)
+	if monster._model:
+		_check(monster._anim_now in ["walk", "run"], "it plays its walk/run animation as it comes (%s)" % monster._anim_now)
+	else:
+		_check(absf(monster._left_leg.rotation.x - leg_before) > 0.05 or absf(monster._left_leg.rotation.x) > 0.1, "its legs swing as it walks (hip=%.2f)" % monster._left_leg.rotation.x)
 	_check(monster._stride_phase > 1.0, "the walk cycle follows the distance it really moved (phase=%.1f)" % monster._stride_phase)
 
 	# collect one toy so we can see the restart wipe it
@@ -447,7 +454,10 @@ func _test_kinder() -> void:
 	await _settle(3)
 	_check(monster.attack == monster.Attack.WINDUP and not level._caught, "in reach: it winds up (arms go high) instead of grabbing you on touch")
 	await _settle(8)
-	_check(monster._left_arm.rotation.x < -1.5 and not level._caught, "arms are up over its head during the wind-up (%.2f)" % monster._left_arm.rotation.x)
+	if monster._model:
+		_check(monster._anim_now == "attack" and not level._caught, "it plays its attack during the wind-up (%s)" % monster._anim_now)
+	else:
+		_check(monster._left_arm.rotation.x < -1.5 and not level._caught, "arms are up over its head during the wind-up (%.2f)" % monster._left_arm.rotation.x)
 	# while winding up it keeps turning to face you...
 	robot.global_position += Vector3(1.5, 0, 0)
 	var frames := 0
@@ -515,7 +525,13 @@ func _test_kinder() -> void:
 		frames += 1
 	await _settle(3)
 	var fade: ColorRect = level.get_node("HUD/Fade")
-	_check(level._caught and not robot.active and fade.modulate.a > 0.1, "stay put and the swing lands: frozen + screen flashes")
+	if monster._model:
+		_check(level._caught and not robot.active and level._scare_monster == monster and monster._scaring > 0.0,
+			"stay put and the swing lands: frozen, and the camera is in its face for the jump scare")
+		await create_timer(0.85).timeout
+		_check(monster._anim_now == "bite" and fade.modulate.a > 0.1, "...it lunges with a bite and the screen flashes (%s)" % monster._anim_now)
+	else:
+		_check(level._caught and not robot.active and fade.modulate.a > 0.1, "stay put and the swing lands: frozen + screen flashes")
 	_check(blood._text.contains("BANBO") and blood._text.contains("GOT YOU"), "'BANBO GOT YOU' in blood (%s)" % blood._text)
 	await create_timer(3.0).timeout
 	await _settle(5)

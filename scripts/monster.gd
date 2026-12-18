@@ -1,6 +1,8 @@
 extends CharacterBody3D
 ## The things that live in the school. Every kind is built from shapes in code:
-##   TALL_ONE  Banbo    a tall teal grinning thing with a red bow tie              (map letter M)
+##   TALL_ONE  Banbo    a tall orange grinning thing, half his face a bloody skull, four arms,
+##                      a red bow tie. A real model (models/banbo.glb, made in Meshy, animated in
+##                      Mixamo) - the old teal one built from shapes is the fallback   (map letter M)
 ##   GIANT     Jumbo    a huge green brute with tiny eyes and fists like rocks     (map letter J)
 ##   BIRD      Opi      a lanky yellow bird with long orange legs and a beak       (map letter O, retired)
 ##   PLANT     Natchee  a flower with ONE big eye, petals like wings, leaf arms and
@@ -121,6 +123,24 @@ var _petals: Array[Node3D] = []       # Natchee's petals: they flare when it str
 var _eye: Node3D                      # a single big eye (Natchee): it widens when it sees you
 var _body: Node3D                     # the blob: squashes and stretches as it moves
 var _jaw: Node3D
+
+## Kinds with a real animated model (Banbo): an AnimationPlayer instead of shape-limbs.
+## Made in Meshy, rigged + animated in Mixamo, packed by tools/build_banbo.py.
+const BANBO_MODEL := "res://models/banbo.glb"
+## How fast the walk / run cycles cover ground at speed 1, in body-heights per second
+## (measured from the planted foot) - the game's speed divided by this sets the playback speed.
+const MODEL_WALK_PACE := 0.65
+const MODEL_RUN_PACE := 1.12
+## The attack clip: the arms start going up at RAISE and slam down at SLAM (seconds into the clip).
+const MODEL_ATTACK_RAISE := 0.6
+const MODEL_ATTACK_SLAM := 1.65
+var _model: Node3D
+var _model_anim: AnimationPlayer
+var _model_face: Node3D          # follows the head bone (the jump scare camera looks at it)
+var _anim_now := ""
+var _last_attack := Attack.NONE
+var _scaring := 0.0              # seconds left of the jump scare: it holds still and performs
+var _scare_cam := Vector3.ZERO   # where the camera sits for the jump scare
 var _audio: AudioStreamPlayer3D
 
 # per-kind looks/sounds
@@ -448,6 +468,10 @@ func _add_collision() -> void:
 # ---------------------------------------------------------------------------
 func _physics_process(delta: float) -> void:
 	_time += delta
+	if _scaring > 0.0:
+		_scaring -= delta
+		velocity = Vector3.ZERO
+		return
 	_cooldown = max(_cooldown - delta, 0.0)
 	_grace = max(_grace - delta, 0.0)
 	_repath_in -= delta
@@ -715,6 +739,9 @@ func _next_waypoint(direct: bool) -> Vector3:
 ## forward, the body sinks as the legs spread (so the standing foot stays planted), sways to
 ## the standing side, and leans into a run. Attacks take the arms (and the legs) over.
 func _animate(delta: float) -> void:
+	if _model_anim:
+		_animate_model(delta)
+		return
 	var v := get_real_velocity()
 	var ground_speed := Vector2(v.x, v.z).length()
 	var walking := ground_speed > 0.3 and attack == Attack.NONE
@@ -998,7 +1025,10 @@ func _build() -> void:
 		Kind.BLOB:
 			_build_blob()
 		_:
-			_build_tall_one()
+			if ResourceLoader.exists(BANBO_MODEL):
+				_build_model(BANBO_MODEL)
+			else:
+				_build_tall_one()
 	_fit_under_ceiling()
 	_grow()
 
@@ -1027,6 +1057,8 @@ func _grow() -> void:
 
 ## Highest point of the model, in metres above its feet.
 func model_top() -> float:
+	if _model:
+		return _height * _visual.scale.y   # a skinned mesh's box is the rest pose, so trust the fitted height
 	var top := 0.0
 	var to_visual := _visual.global_transform.affine_inverse()
 	for node in _visual.find_children("*", "MeshInstance3D", true, false):
@@ -1151,6 +1183,123 @@ func _build_tall_one() -> void:
 	_right_knee = _right_leg.get_node("Knee")
 	_visual.add_child(_left_leg)
 	_visual.add_child(_right_leg)
+
+
+## A real model (see BANBO_MODEL): scaled so its head reaches _height, its own animations,
+## a light on its face so you can see the skull side when it's close.
+func _build_model(path: String) -> void:
+	_model = (load(path) as PackedScene).instantiate()
+	_visual.add_child(_model)
+	_model_anim = _model.find_children("*", "AnimationPlayer", true, false)[0]
+	for loop in ["idle", "walk", "run"]:
+		if _model_anim.has_animation(loop):
+			_model_anim.get_animation(loop).loop_mode = Animation.LOOP_LINEAR
+	var skeleton: Skeleton3D = _model.find_children("*", "Skeleton3D", true, false)[0]
+	# skin, not plastic: the exported material comes in shiny
+	for mesh_node in _model.find_children("*", "MeshInstance3D", true, false):
+		var mi := mesh_node as MeshInstance3D
+		for i in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if mat:
+				mat = mat.duplicate()
+				mat.metallic = 0.0
+				mat.roughness = 0.8
+				mi.set_surface_override_material(i, mat)
+	# measure: standing in the idle pose, how high is the top of its head?
+	_model_anim.play("idle")
+	_model_anim.seek(0.0, true)
+	var top_bone := skeleton.find_bone("mixamorig_HeadTop_End")
+	var top_y := (_model.transform.affine_inverse() * _visual.global_transform.affine_inverse() * skeleton.global_transform * skeleton.get_bone_global_pose(top_bone)).origin.y
+	_model.scale = Vector3.ONE * (_height / maxf(top_y, 0.0001))
+	_anim_now = "idle"
+	# the face: a bone attachment on the head, with a dim light so the skull shows up close
+	var head := BoneAttachment3D.new()
+	head.bone_name = "mixamorig_Head"
+	skeleton.add_child(head)
+	_model_face = head
+	var light := OmniLight3D.new()
+	light.light_color = Color("ffd8c0")
+	light.light_energy = 0.6
+	light.omni_range = 2.5
+	light.position = Vector3(0, 0, 6.0)   # in front of the face (bone space is tiny: the model is scaled up)
+	head.add_child(light)
+
+
+## Model kinds: pick the clip from what it's doing, and pace walk/run to how fast it's really going.
+func _animate_model(delta: float) -> void:
+	var v := get_real_velocity()
+	var ground_speed := Vector2(v.x, v.z).length()
+	var walking := ground_speed > 0.3 and attack == Attack.NONE
+	if walking:
+		_stride_phase += delta * ground_speed / _step_len * PI
+		var step_index := int(floor(_stride_phase / PI))
+		if step_index != _last_step:
+			_last_step = step_index
+			_footstep()
+	_visual.position.y = 0.0
+	_visual.rotation.x = 0.0
+	_visual.rotation.z = 0.0
+	var height := model_top()
+	if attack == Attack.WINDUP and _last_attack != Attack.WINDUP:
+		# arms up now, slam exactly when the strike lands (so dodging feels the same as ever)
+		var speed := (MODEL_ATTACK_SLAM - MODEL_ATTACK_RAISE) / maxf(windup_time + strike_time, 0.1)
+		_play_clip("attack", 0.12, speed)
+		_model_anim.seek(MODEL_ATTACK_RAISE, true)
+	elif attack == Attack.RECOVER and _last_attack != Attack.RECOVER:
+		_model_anim.speed_scale = 1.0
+	elif attack == Attack.NONE:
+		if walking:
+			var run := ground_speed > (wander_speed + chase_speed) * 0.5
+			var pace := (MODEL_RUN_PACE if run else MODEL_WALK_PACE) * height
+			_play_clip("run" if run else "walk", 0.25, clampf(ground_speed / pace, 0.5, 1.8))
+		else:
+			_play_clip("idle", 0.35, 1.0)
+	_last_attack = attack
+
+
+func _play_clip(clip: String, blend: float, speed: float) -> void:
+	_model_anim.speed_scale = speed
+	if _anim_now == clip:
+		return
+	_anim_now = clip
+	_model_anim.play(clip, blend)
+
+
+## The jump scare when it catches you (models only): it turns on you, screams, and lunges at the
+## camera. The level points its camera at scare_camera_position() / face_position() meanwhile.
+func has_scare_scene() -> bool:
+	return _model_anim != null and _model_anim.has_animation("bite")
+
+
+func jump_scare(player_pos: Vector3) -> void:
+	_scaring = 3.0
+	attack = Attack.NONE
+	velocity = Vector3.ZERO
+	var to_player := player_pos - global_position
+	_visual.rotation.y = atan2(to_player.x, to_player.z)
+	var forward := _facing()
+	var face := face_position()
+	_scare_cam = face + forward * maxf(1.4, model_top() * 0.55) + Vector3(0, -0.25, 0)
+	if _model_anim.has_animation("scream"):
+		_play_clip("scream", 0.08, 1.4)
+		_model_anim.seek(0.6, true)
+	_play("snarl", 10.0, 0.6)
+	var tween := create_tween()
+	tween.tween_interval(0.6)
+	tween.tween_callback(func():
+		_play_clip("bite", 0.1, 1.5)
+		_model_anim.seek(0.5, true)
+		_play("growl", 12.0, 0.8))
+
+
+func face_position() -> Vector3:
+	if _model_face:
+		return _model_face.global_position
+	return global_position + Vector3(0, model_top() * 0.85, 0)
+
+
+func scare_camera_position() -> Vector3:
+	return _scare_cam
 
 
 ## Enormous, green, hunched. A tiny head sunk between mountainous shoulders, little far-apart
