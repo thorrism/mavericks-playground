@@ -52,7 +52,7 @@ func _ready() -> void:
 
 ## Pick a chapter to play. Locked chapters can't be picked (returns false).
 func set_chapter(c: int) -> bool:
-	if c < 0 or c >= Chapters.count() or c > unlocked:
+	if c < 0 or c >= Chapters.count() or not is_unlocked(c):
 		return false
 	if c != chapter:
 		chapter = c
@@ -61,8 +61,9 @@ func set_chapter(c: int) -> bool:
 	return true
 
 
+## `make window ARGS=--all-chapters` opens every chapter for testing (nothing is saved).
 func is_unlocked(c: int) -> bool:
-	return c >= 0 and c <= unlocked
+	return c >= 0 and (c <= unlocked or "--all-chapters" in OS.get_cmdline_user_args())
 
 
 func set_difficulty(d: int) -> void:
