@@ -129,8 +129,8 @@ var _jaw: Node3D
 const BANBO_MODEL := "res://models/banbo.glb"
 ## How fast the walk / run cycles cover ground at speed 1, in body-heights per second
 ## (measured from the planted foot) - the game's speed divided by this sets the playback speed.
-const MODEL_WALK_PACE := 0.65
-const MODEL_RUN_PACE := 1.12
+const MODEL_WALK_PACE := 0.61
+const MODEL_RUN_PACE := 1.05
 ## The attack clip: the arms start going up at RAISE and slam down at SLAM (seconds into the clip).
 const MODEL_ATTACK_RAISE := 0.6
 const MODEL_ATTACK_SLAM := 1.65
@@ -138,6 +138,7 @@ var _model: Node3D
 var _model_anim: AnimationPlayer
 var _model_face: Node3D          # follows the head bone (the jump scare camera looks at it)
 var _anim_now := ""
+var _model_runs := true          # false if its run clip leaps about (then it chases with a fast walk)
 var _last_attack := Attack.NONE
 var _scaring := 0.0              # seconds left of the jump scare: it holds still and performs
 var _scare_cam := Vector3.ZERO   # where the camera sits for the jump scare
@@ -1205,11 +1206,31 @@ func _build_model(path: String) -> void:
 				mat.metallic = 0.0
 				mat.roughness = 0.8
 				mi.set_surface_override_material(i, mat)
-	# measure: standing in the idle pose, how high is the top of its head?
+	# measure: how high does the top of its head get in any of its moves? That height is what has
+	# to fit under the ceiling (a scream or a wind-up stands up taller than the idle).
+	var top_bone := skeleton.find_bone("mixamorig_HeadTop_End")
+	var to_model := _model.transform.affine_inverse() * _visual.global_transform.affine_inverse()
+	var tops := {}
+	for clip in ["idle", "walk", "run", "attack", "scream", "bite"]:
+		if not _model_anim.has_animation(clip):
+			continue
+		_model_anim.play(clip)
+		var top := 0.0
+		var t := 0.0
+		var length := _model_anim.get_animation(clip).length
+		while t <= length:
+			_model_anim.seek(t, true)
+			top = maxf(top, (to_model * skeleton.global_transform * skeleton.get_bone_global_pose(top_bone)).origin.y)
+			t += 0.1
+		tops[clip] = top
+	var top_y: float = 0.0
+	for clip in tops:
+		if clip != "run":
+			top_y = maxf(top_y, tops[clip])
+	# a run that leaps well above its own standing height looks like hopping indoors: walk faster instead
+	_model_runs = tops.has("run") and tops["run"] < top_y * 1.08
 	_model_anim.play("idle")
 	_model_anim.seek(0.0, true)
-	var top_bone := skeleton.find_bone("mixamorig_HeadTop_End")
-	var top_y := (_model.transform.affine_inverse() * _visual.global_transform.affine_inverse() * skeleton.global_transform * skeleton.get_bone_global_pose(top_bone)).origin.y
 	_model.scale = Vector3.ONE * (_height / maxf(top_y, 0.0001))
 	_anim_now = "idle"
 	# the face: a bone attachment on the head, with a dim light so the skull shows up close
@@ -1249,9 +1270,9 @@ func _animate_model(delta: float) -> void:
 		_model_anim.speed_scale = 1.0
 	elif attack == Attack.NONE:
 		if walking:
-			var run := ground_speed > (wander_speed + chase_speed) * 0.5
+			var run := _model_runs and ground_speed > (wander_speed + chase_speed) * 0.5
 			var pace := (MODEL_RUN_PACE if run else MODEL_WALK_PACE) * height
-			_play_clip("run" if run else "walk", 0.25, clampf(ground_speed / pace, 0.5, 1.8))
+			_play_clip("run" if run else "walk", 0.25, clampf(ground_speed / pace, 0.5, 1.8 if run else 2.4))
 		else:
 			_play_clip("idle", 0.35, 1.0)
 	_last_attack = attack

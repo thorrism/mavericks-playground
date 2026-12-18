@@ -61,7 +61,7 @@ for name, f in anims.items():
                 k = fc.keyframe_points
                 a, b = k[0].co, k[-1].co
                 drift = b[1] - a[1]
-                if abs(drift) > 1.0:   # centimetres
+                if abs(drift) > 0.05:   # any axis that doesn't come back round = travel (bobbing does)
                     for p in k:
                         t = (p.co[0] - a[0]) / (b[0] - a[0])
                         p.co[1] -= drift * t
