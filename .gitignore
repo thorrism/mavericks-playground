@@ -8,3 +8,8 @@ build/
 *.xcresult
 # OS
 .DS_Store
+# Mixamo/Meshy downloads stay on the Mac (big; tools/build_monster_model.py turns them into models/<name>.glb)
+models/*/*.fbx
+models/*/*.png
+models/*/*.jpg
+models/*/*.glb

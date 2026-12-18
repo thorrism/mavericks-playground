@@ -7,7 +7,7 @@ extends Node3D
 ##   W  low wall (only the drone can fly over it)
 ##   =  fence (you can jump over it - THEY just step over it)
 ##   T  toy to collect                         X  exit door (opens when all toys are found)
-##   M  Banbo (tall one)   J  Jumbo (giant)   O  Opi (bird, retired)   N  Natchee (one-eyed flower)
+##   M  Banbo (tall one)   J  Jumbo (giant)   O  Opi (bird)   N  Natchee (one-eyed flower)
 ##   D  Howler (four legs)  K  Skitter (six legs)  G  Gloop (lab slime)  - one of each kind per chapter, max
 ##   L  a flickering ceiling lamp (a street lamp outside)
 ##   H  a cupboard you can hide in (put it against a wall). Inside, THEY can't see you -
@@ -168,6 +168,7 @@ var _yaw := 0.0
 var _pitch := 0.0
 var _bob_time := 0.0
 var _shake := 0.0
+var _scare_monster: Node3D   # set during a jump scare: the camera is pointed at its face
 var _flicker := 0.0
 var _scare_flash := 0.0
 var _time := 0.0
@@ -428,6 +429,11 @@ func _update_camera(delta: float) -> void:
 	var shake := Vector3.ZERO
 	if _shake > 0.001:
 		shake = Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), 0.0) * _shake * 0.08
+	if is_instance_valid(_scare_monster):
+		# the jump scare: right in its face, the flashlight on it
+		camera.global_position = _scare_monster.scare_camera_position() + shake
+		camera.look_at(_scare_monster.face_position() + shake * 2.0)
+		return
 	camera.global_position = focus.global_position + Vector3(0, height, 0) + shake
 	camera.rotation = Vector3(_pitch + shake.y * 0.5, _yaw + shake.x * 0.5, shake.x * 0.6)
 
@@ -567,6 +573,9 @@ func _on_caught(monster: Node3D) -> void:
 		_set_drone_active(false, true)
 	robot.active = false
 	hud.stop_clock()
+	if monster.has_method("has_scare_scene") and monster.has_scare_scene():
+		_jump_scare(monster)
+		return
 	_shake = 1.0
 	var to_monster := monster.global_position - robot.global_position
 	_yaw = atan2(-to_monster.x, -to_monster.z)
@@ -579,6 +588,29 @@ func _on_caught(monster: Node3D) -> void:
 	tween.tween_property(fade, "modulate:a", 0.3, 0.25)
 	tween.tween_property(fade, "color", Color.BLACK, 0.5)
 	tween.parallel().tween_property(fade, "modulate:a", 1.0, 0.5)
+	tween.tween_interval(1.2)
+	tween.tween_callback(_restart)
+
+
+## Caught by a monster with a real model: the camera whips round into its face, it screams and
+## lunges at you, a red flash on the bite, cut to black, straight back in.
+func _jump_scare(monster: Node3D) -> void:
+	_scare_monster = monster
+	monster.jump_scare(robot.global_position)
+	flashlight_on = true
+	_shake = 0.35
+	fade.color = Color(0.5, 0.0, 0.0, 1.0)
+	fade.modulate.a = 0.0
+	var tween := create_tween()
+	tween.tween_interval(0.75)
+	tween.tween_callback(func():
+		_shake = 1.3
+		blood_text.scare("%s GOT YOU" % _name_of(monster), 2.2))
+	tween.tween_property(fade, "modulate:a", 0.75, 0.06)
+	tween.tween_property(fade, "modulate:a", 0.2, 0.2)
+	tween.tween_interval(0.25)
+	tween.tween_callback(func(): fade.color = Color.BLACK)
+	tween.tween_property(fade, "modulate:a", 1.0, 0.05)
 	tween.tween_interval(1.2)
 	tween.tween_callback(_restart)
 
