@@ -2,7 +2,7 @@
 #   pip install bpy
 #   python tools/build_monster_model.py banbo        ->  models/banbo.glb
 #   python tools/build_monster_model.py jumbo 12000  ->  models/jumbo.glb (12k triangles)
-# Reads models/<name>/<name>.fbx (Mixamo download WITH skin) and the moves next to it
+# Reads models/<name>/<name>.fbx or <name>-tpose.fbx (Mixamo download WITH skin) and the moves next to it
 # (<name>-idle, -walk/-walking, -run/-running, -attack, -scream, -bite .fbx, WITHOUT skin).
 # Cuts the mesh down to N triangles (default 15000), shrinks the texture to 2048, uses a loose
 # .png/.jpg in the folder as the colours if the FBX has none, takes the travel out of walk/run
@@ -18,12 +18,20 @@ OUT = os.path.join(ROOT, NAME + ".glb")
 CLIPS = {"idle": ["idle"], "walk": ["walk", "walking"], "run": ["run", "running"],
          "attack": ["attack"], "scream": ["scream"], "bite": ["bite"]}
 
-bpy.ops.wm.read_factory_settings(use_empty=True)
-bpy.ops.import_scene.fbx(filepath=os.path.join(SRC, NAME + ".fbx"))
-arm = next(o for o in bpy.context.scene.objects if o.type == 'ARMATURE')
-meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH']
+# the body: <name>.fbx or <name>-tpose.fbx, whichever was downloaded WITH skin
+meshes = []
+for body in [NAME + "-tpose.fbx", NAME + ".fbx"]:
+    if not os.path.exists(os.path.join(SRC, body)):
+        continue
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.fbx(filepath=os.path.join(SRC, body))
+    meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH']
+    if meshes:
+        print("body from", body)
+        break
 if not meshes:
-    sys.exit("%s.fbx has no body in it: download it from Mixamo again WITH skin" % NAME)
+    sys.exit("no body found: download %s from Mixamo again WITH skin" % NAME)
+arm = next(o for o in bpy.context.scene.objects if o.type == 'ARMATURE')
 if arm.animation_data and arm.animation_data.action:
     bpy.data.actions.remove(arm.animation_data.action)
 
