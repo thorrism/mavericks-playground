@@ -6,7 +6,7 @@
 # art, playground, lab); a plain "<name>" is used in every chapter that hasn't got its own.
 # The game's prop names (what each map letter becomes): table, chair, cupboard, shelf, crates,
 # tree, swings, slide - see scripts/looks.gd.
-# Takes models/props/<download>.glb (or .fbx / .obj, with a loose .png/.jpg next to it for colours),
+# Takes models/props/<download>.glb (or Meshy's .zip, or .fbx / .obj with a loose .png/.jpg for colours),
 # cuts it to N triangles (default 5000 - props are everywhere, so they must be light), shrinks the
 # textures to 1024, stands it on the floor facing +Z, and writes a .glb the game picks up by itself.
 import bpy, glob, os, sys
@@ -20,14 +20,31 @@ theme, _, prop = NAME.rpartition("-")
 OUT_DIR = os.path.join(HERE, "..", "props", theme) if theme else os.path.join(HERE, "..", "props")
 OUT = os.path.join(OUT_DIR, prop + ".glb")
 
+# a Meshy zip (obj + mtl + png): unpack it next to itself first
+for z in sorted(glob.glob(os.path.join(SRC_DIR, NAME + "*.zip")), key=os.path.getmtime, reverse=True)[:1]:
+    import zipfile
+    unpack = os.path.join(SRC_DIR, NAME + "-unzipped")
+    with zipfile.ZipFile(z) as zf:
+        for info in zf.infolist():
+            leaf = os.path.basename(info.filename)
+            if leaf and leaf.lower().endswith((".obj", ".mtl", ".png", ".jpg", ".jpeg", ".glb", ".fbx")):
+                os.makedirs(unpack, exist_ok=True)
+                with open(os.path.join(unpack, leaf), "wb") as f:
+                    f.write(zf.read(info))
+    print("unzipped", os.path.basename(z))
+
 src = None
 for ext in ["glb", "gltf", "fbx", "obj"]:
+    found = sorted(glob.glob(os.path.join(SRC_DIR, NAME + "-unzipped", "*." + ext)))
+    if found:
+        src = found[0]
+        break
     found = sorted(glob.glob(os.path.join(SRC_DIR, NAME + "*." + ext)), key=os.path.getmtime, reverse=True)
     if found:
         src = found[0]
         break
 if src is None:
-    sys.exit("put the download in models/props/%s.glb first" % NAME)
+    sys.exit("put the download in models/props/ as %s.glb (or %s.zip) first" % (NAME, NAME))
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 if src.endswith((".glb", ".gltf")):

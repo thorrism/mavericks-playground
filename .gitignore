@@ -19,3 +19,4 @@ models/*/*.mtl
 models/*/*.zip
 # ...but the textures keep their import settings (GPU-compressed for the iPhone, normal maps marked)
 !textures/**/*.import
+models/props/*-unzipped/
