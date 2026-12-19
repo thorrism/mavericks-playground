@@ -13,8 +13,11 @@ class_name Looks
 ##    for that thing. props/<theme>/<name>.glb wins over props/<name>.glb, so the library can have
 ##    bookcases while the hallway has lockers in the same "shelf" slot. The game scales each model
 ##    to fit its tile, so the size it came out of Meshy doesn't matter. Collisions stay the
-##    simple invisible boxes they always were. Also: hedge (playground walls), button, door, exit-door, lamp, and toy (or
+##    simple invisible boxes they always were. Also: blocks (spilt toys), cupboard-door, grass, street-lamp, hedge (playground walls), button, door, exit-door, lamp, and toy (or
 ##    toy1 ... toy6 for a different one each).
+##
+## 3. PICTURES. pictures/poster1.png, poster2.png ... hang on the walls and lie on the floor as kids'
+##    drawings. Blood handprints and puddles are painted on from textures/decals/.
 ##
 ## Anything missing falls back to the old coloured blocks, so nothing breaks.
 
@@ -25,7 +28,8 @@ const TEXTURE_METRES := {
 }
 
 static var _materials: Dictionary = {}   # "plaster|<tint>" -> StandardMaterial3D (shared: cheap on the iPhone)
-static var _props: Dictionary = {}       # "classroom/table" -> PackedScene or null
+static var _props: Dictionary = {}
+static var _pictures: Dictionary = {}     # "res://pictures/poster" -> ["...poster1.png", ...]       # "classroom/table" -> PackedScene or null
 
 
 static func has_surface(surface: String) -> bool:
@@ -105,6 +109,48 @@ static func place_prop(parent: Node3D, theme_name: String, name: String, pos: Ve
 	model.position = Vector3(-centre.x * s3.x, -box.position.y * s3.y, -centre.z * s3.z)
 	holder.add_child(model)
 	return model
+
+
+## The pictures called <prefix>1.png, <prefix>2.png ... (or .jpg) in `folder` - posters are made in
+## Meshy's Image tab and dropped in pictures/. Empty if there are none.
+static func pictures(prefix: String, folder := "res://pictures/") -> Array[String]:
+	var key := folder + prefix
+	if _pictures.has(key):
+		return _pictures[key]
+	var found: Array[String] = []
+	for i in range(1, 21):
+		for ext in ["png", "jpg"]:
+			var path := "%s%s%d.%s" % [folder, prefix, i, ext]
+			if ResourceLoader.exists(path):
+				found.append(path)
+	_pictures[key] = found
+	return found
+
+
+## A flat picture facing +Z, `size` metres, under `parent`. `see_through` for blood and puddles
+## (painted on, glossy), not for paper.
+static func picture(parent: Node3D, path: String, size: Vector2, see_through: bool, offset := Vector3.ZERO) -> MeshInstance3D:
+	var key := path + ("|t" if see_through else "")
+	var mat: StandardMaterial3D = _materials.get(key)
+	if mat == null:
+		mat = StandardMaterial3D.new()
+		mat.albedo_texture = load(path)
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED   # walls face both ways; this way it shows on either
+		if see_through:
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+			mat.roughness = 0.25
+			mat.metallic_specular = 0.7
+		else:
+			mat.roughness = 0.95
+		_materials[key] = mat
+	var quad := QuadMesh.new()
+	quad.size = size
+	var mi := MeshInstance3D.new()
+	mi.mesh = quad
+	mi.material_override = mat
+	mi.position = offset
+	parent.add_child(mi)
+	return mi
 
 
 ## Tint every mesh in `model` by multiplying its colours with `color` (doors take their button's colour).

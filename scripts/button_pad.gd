@@ -65,8 +65,13 @@ func use_model(model: Node3D) -> void:
 	_model = model
 	_cap.visible = false
 	var base: MeshInstance3D = get_child(0)
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.7
+	ring.outer_radius = 0.8
+	base.mesh = ring
 	base.material_override = _cap.material_override
-	base.scale = Vector3(1.2, 0.5, 1.2)
+	base.scale = Vector3(1.0, 0.4, 1.0)
+	base.position.y = 0.03
 
 
 func press() -> void:

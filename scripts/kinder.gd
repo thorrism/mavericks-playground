@@ -870,7 +870,9 @@ func _build_level() -> void:
 						# a street lamp: a pole with the light up top, a wider but no brighter pool
 						lamp.position = pos + Vector3(0.6, 4.2, 0.6)
 						lamp.light_range = 8.0
-						_add_box(_world, pos + Vector3(0.6, 2.1, 0.6), Vector3(0.14, 4.2, 0.14), Color("2a2a2e"), true)
+						var pole := _add_box(_world, pos + Vector3(0.6, 2.1, 0.6), Vector3(0.14, 4.2, 0.14), Color("2a2a2e"), true)
+						if _prop(_world, "street-lamp", pos + Vector3(0.6, 0, 0.6), Vector3(1.2, 4.5, 1.2), (row + col) * 0.8):
+							_hide_look(pole)
 					else:
 						lamp.position = pos + Vector3(0, wall_height - 0.2, 0)
 					_world.add_child(lamp)
@@ -1028,6 +1030,10 @@ func _add_poster(pos: Vector3, along_x: bool, color: Color, seed_value: int) -> 
 	holder.rotation.y = 0.0 if along_x else PI / 2.0
 	holder.rotation.z = ((seed_value % 7) - 3) * 0.04
 	_world.add_child(holder)
+	var pictures := Looks.pictures("poster")
+	if not pictures.is_empty():   # a real drawing (pictures/poster1.png ...), taped up crooked
+		Looks.picture(holder, pictures[seed_value % pictures.size()], Vector2(0.7, 0.9), false)
+		return
 	var paper := _add_box(holder, Vector3.ZERO, Vector3(0.7, 0.9, 0.02), color.darkened(0.45), false)
 	_add_box(paper, Vector3(0, 0.1, 0.015), Vector3(0.45, 0.45, 0.01), color.lightened(0.3).darkened(0.2), false)
 	_add_box(paper, Vector3(0, -0.3, 0.015), Vector3(0.5, 0.1, 0.01), Color("e8e2d0").darkened(0.35), false)
@@ -1042,6 +1048,11 @@ func _add_handprint(pos: Vector3, along_x: bool, seed_value: int) -> void:
 	holder.rotation.y = 0.0 if along_x else PI / 2.0
 	holder.rotation.z = ((seed_value % 5) - 2) * 0.2
 	_world.add_child(holder)
+	var prints := Looks.pictures("handprint", "res://textures/decals/")
+	if not prints.is_empty():   # painted on: a bloody hand, smeared down, dripping
+		holder.rotation.z *= 0.4
+		Looks.picture(holder, prints[seed_value % prints.size()], Vector2(0.32, 0.64), true, Vector3(0, -0.12, 0))
+		return
 	_add_box(holder, Vector3.ZERO, Vector3(0.16, 0.2, 0.01), BLOOD_COLOR, false)
 	for i in 4:
 		_add_box(holder, Vector3((i - 1.5) * 0.045, 0.17, 0), Vector3(0.035, 0.16, 0.01), BLOOD_COLOR, false)
@@ -1116,7 +1127,14 @@ func _add_cupboard(row: int, col: int, pos: Vector3) -> void:
 		hinge.rotation.y = side * DOOR_OPEN_ANGLES[i]
 		holder.add_child(hinge)
 		var panel := _add_box(hinge, Vector3(-side * 0.39, 0.0, 0.0), Vector3(0.78, 2.35, 0.04), wood.darkened(0.1), false, grain)
-		_add_box(panel, Vector3(-side * 0.3, 0.0, 0.03), Vector3(0.05, 0.16, 0.03), Color("2a2420"), false)   # handle
+		var handle := _add_box(panel, Vector3(-side * 0.3, 0.0, 0.03), Vector3(0.05, 0.16, 0.03), Color("2a2420"), false)
+		# a real wardrobe door (mirrored for the right one, so both handles meet in the middle)
+		var door_model := _prop(panel, "cupboard-door", Vector3(0, -1.175, 0), Vector3(0.78, 2.35, 0.05), 0.0, true)
+		if door_model:
+			(panel as MeshInstance3D).mesh = null
+			handle.visible = false
+			if side > 0.0:
+				door_model.get_parent().scale.x = -1.0
 		hinges.append(hinge)
 	_cupboard_doors[Vector2i(col, row)] = hinges
 	# something scratched inside the back
@@ -1187,21 +1205,43 @@ func _add_clutter(row: int, col: int, pos: Vector3) -> void:
 	var hash_value := (row * 53 + col * 97 + (row * col) % 13) % 100
 	if outdoors:
 		if hash_value < 12:   # a tuft of long grass
+			if _prop(_world, "grass", pos + Vector3(((hash_value * 7) % 5 - 2) * 0.15, 0, 0), Vector3(1.0, 0.6, 1.0), hash_value * 0.7):
+				return
 			for i in 3:
 				var blade := _add_box(_world, pos + Vector3((i - 1) * 0.25, 0.2, (i % 2) * 0.2), Vector3(0.05, 0.4, 0.05), TREE_COLORS[i % 2].lightened(0.15), false)
 				blade.rotation.z = ((hash_value + i) % 5 - 2) * 0.15
 		return
 	var spread := Vector3(((hash_value * 7) % 11 - 5) * 0.1, 0, ((hash_value * 13) % 11 - 5) * 0.1)
 	if hash_value < 9:
+		if _prop(_world, "blocks", pos + spread, Vector3(0.9, 0.45, 0.9), hash_value * 0.4):
+			return
 		for i in 2 + hash_value % 2:
 			var block := _add_box(_world, pos + spread + Vector3((i - 1) * 0.3, 0.12, (i % 2) * 0.25), Vector3(0.24, 0.24, 0.24), BLOCK_COLORS[(hash_value + i) % BLOCK_COLORS.size()], false)
 			block.rotation.y = (hash_value + i * 5) * 0.4
 	elif hash_value < 15:
+		var drawings := Looks.pictures("poster")
+		if not drawings.is_empty():   # kids' drawings dropped on the floor
+			for i in 2:
+				var sheet := Node3D.new()
+				sheet.position = pos + spread + Vector3(i * 0.35, 0.006 + i * 0.002, i * 0.2)
+				sheet.rotation = Vector3(-PI / 2.0, (hash_value + i * 4) * 0.5, 0)
+				_world.add_child(sheet)
+				Looks.picture(sheet, drawings[(hash_value + i) % drawings.size()], Vector2(0.3, 0.4), false)
+			return
 		for i in 2:
 			var paper := _add_box(_world, pos + spread + Vector3(i * 0.35, 0.005 + i * 0.003, i * 0.2), Vector3(0.3, 0.004, 0.42), PAPER_COLOR.darkened(0.2 + i * 0.1), false)
 			paper.rotation.y = (hash_value + i * 4) * 0.5
 			_add_box(paper, Vector3(0, 0.003, 0), Vector3(0.14, 0.002, 0.14), POSTER_COLORS[(hash_value + i) % POSTER_COLORS.size()].darkened(0.5), false)
 	elif hash_value < 19:
+		var pools := Looks.pictures("puddle", "res://textures/decals/")
+		if not pools.is_empty():   # a dark, glossy pool on the floor
+			var pool := Node3D.new()
+			pool.position = pos + spread + Vector3(0, 0.006, 0)
+			pool.rotation = Vector3(-PI / 2.0, hash_value * 0.3, 0)
+			_world.add_child(pool)
+			var size := 1.1 + (hash_value % 3) * 0.2
+			Looks.picture(pool, pools[hash_value % pools.size()], Vector2(size, size), true)
+			return
 		var puddle := _add_box(_world, pos + spread + Vector3(0, 0.004, 0), Vector3(0.9 + (hash_value % 3) * 0.2, 0.006, 0.7), BLOOD_COLOR.darkened(0.3), false) as MeshInstance3D
 		puddle.rotation.y = hash_value * 0.3
 		var mat := puddle.material_override as StandardMaterial3D
