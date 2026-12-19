@@ -16,7 +16,10 @@ NAME = args[0]
 TARGET = int(args[1]) if len(args) > 1 else 5000
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC_DIR = os.path.join(HERE, "..", "models", "props")
-theme, _, prop = NAME.rpartition("-")
+THEMES = ["classroom", "hallway", "library", "lunchroom", "gym", "art", "playground", "lab"]
+theme, _, prop = NAME.partition("-")
+if theme not in THEMES:   # a plain name with a dash in it, like exit-door
+    theme, prop = "", NAME
 OUT_DIR = os.path.join(HERE, "..", "props", theme) if theme else os.path.join(HERE, "..", "props")
 OUT = os.path.join(OUT_DIR, prop + ".glb")
 

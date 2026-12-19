@@ -874,7 +874,7 @@ func _build_level() -> void:
 					else:
 						lamp.position = pos + Vector3(0, wall_height - 0.2, 0)
 					_world.add_child(lamp)
-					if not outdoors and _prop(lamp, "lamp", Vector3(0, -0.03, 0), Vector3(1.3, 0.22, 0.5)):
+					if not outdoors and _prop(lamp, "lamp", Vector3(0, -0.22, 0), Vector3(1.3, 0.42, 0.5)):
 						lamp.get_node("Fixture").visible = false   # the glowing tube stays: it's what flickers
 					lamp_index += 1
 				"X":
@@ -1103,7 +1103,8 @@ func _add_cupboard(row: int, col: int, pos: Vector3) -> void:
 		_add_box(holder, Vector3(0, 0.03, -0.48), Vector3(1.6, 0.06, 1.0), wood.darkened(0.5), false, grain),
 	]
 	# a real wardrobe model (no doors on it: the game swings its own) - the boxes stay as its walls
-	if _prop(holder, "cupboard", Vector3(0, 0, -0.48), Vector3(1.62, 2.42, 1.02)):
+	# stretched to the box exactly, so the game's doors hang right on its front edges
+	if _prop(holder, "cupboard", Vector3(0, 0, -0.48), Vector3(1.62, 2.42, 1.02), 0.0, true):
 		for part in shell:
 			_hide_look(part)
 	# two doors, hanging open (they swing shut once you're inside - see _swing_cupboard_doors)
