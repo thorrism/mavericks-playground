@@ -13,7 +13,7 @@ class_name Looks
 ##    for that thing. props/<theme>/<name>.glb wins over props/<name>.glb, so the library can have
 ##    bookcases while the hallway has lockers in the same "shelf" slot. The game scales each model
 ##    to fit its tile, so the size it came out of Meshy doesn't matter. Collisions stay the
-##    simple invisible boxes they always were. Also: button, door, exit-door, lamp, and toy (or
+##    simple invisible boxes they always were. Also: hedge (playground walls), button, door, exit-door, lamp, and toy (or
 ##    toy1 ... toy6 for a different one each).
 ##
 ## Anything missing falls back to the old coloured blocks, so nothing breaks.

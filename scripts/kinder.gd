@@ -1376,6 +1376,10 @@ func _add_crates(pos: Vector3, seed_value: int) -> void:
 func _add_hedge(pos: Vector3, color: Color, seed_value: int) -> void:
 	var h := 2.6
 	var body := _add_box(_world, pos + Vector3(0, h / 2.0, 0), Vector3(TILE, h, TILE), color, true)
+	# a real hedge model, stretched a little past its square so the next one overlaps it (no gaps)
+	if _prop(_world, "hedge", pos, Vector3(TILE * 1.15, h, TILE * 1.15), (seed_value % 4) * PI / 2.0, true):
+		_hide_look(body)
+		return
 	for i in 3:
 		var lump := _add_box(body, Vector3(((seed_value + i * 7) % 5 - 2) * 0.25, h / 2.0 - 0.3 + (i % 2) * 0.5, ((seed_value + i * 3) % 5 - 2) * 0.25), Vector3(1.4 + (i % 2) * 0.5, 1.0, 1.4 + ((i + 1) % 2) * 0.5), color.lightened(0.08 * i), false)
 		lump.rotation.y = (seed_value + i) * 0.4
