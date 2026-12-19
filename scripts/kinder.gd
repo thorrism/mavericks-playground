@@ -1128,13 +1128,11 @@ func _add_cupboard(row: int, col: int, pos: Vector3) -> void:
 		holder.add_child(hinge)
 		var panel := _add_box(hinge, Vector3(-side * 0.39, 0.0, 0.0), Vector3(0.78, 2.35, 0.04), wood.darkened(0.1), false, grain)
 		var handle := _add_box(panel, Vector3(-side * 0.3, 0.0, 0.03), Vector3(0.05, 0.16, 0.03), Color("2a2420"), false)
-		# a real wardrobe door (mirrored for the right one, so both handles meet in the middle)
-		var door_model := _prop(panel, "cupboard-door", Vector3(0, -1.175, 0), Vector3(0.78, 2.35, 0.05), 0.0, true)
+		# a real wardrobe door (turned round for the right one, so both handles meet in the middle)
+		var door_model := _prop(panel, "cupboard-door", Vector3(0, -1.175, 0), Vector3(0.78, 2.35, 0.05), 0.0 if side < 0.0 else PI, true)
 		if door_model:
 			(panel as MeshInstance3D).mesh = null
 			handle.visible = false
-			if side > 0.0:
-				door_model.get_parent().scale.x = -1.0
 		hinges.append(hinge)
 	_cupboard_doors[Vector2i(col, row)] = hinges
 	# something scratched inside the back
