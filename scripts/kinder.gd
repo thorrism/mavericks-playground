@@ -1433,7 +1433,7 @@ func _add_tree(pos: Vector3, seed_value: int) -> void:
 	_world.add_child(holder)
 	var trunk := _add_box(holder, Vector3(0, 2.2, 0), Vector3(0.7, 4.4, 0.7), Color("2a1e16"), true)
 	trunk.rotation.y = 0.3
-	if _prop(holder, "tree", Vector3.ZERO, Vector3(4.5, 7.0, 4.5)):
+	if _prop(holder, "tree", Vector3.ZERO, Vector3(4.5, 7.0, 4.5), 0.0, false, 0.14):   # roots half buried
 		_hide_look(trunk)
 		return
 	for i in 3:
@@ -1543,8 +1543,8 @@ func _hide_look(node: Node) -> void:
 
 
 ## A prop model from props/ (see looks.gd), or null if there isn't one for this chapter.
-func _prop(parent: Node3D, name: String, pos: Vector3, fit: Vector3, yaw := 0.0, stretch := false) -> Node3D:
-	return Looks.place_prop(parent, chapter_def.get("theme", "classroom"), name, pos, fit, yaw, stretch)
+func _prop(parent: Node3D, name: String, pos: Vector3, fit: Vector3, yaw := 0.0, stretch := false, sink := 0.0) -> Node3D:
+	return Looks.place_prop(parent, chapter_def.get("theme", "classroom"), name, pos, fit, yaw, stretch, sink)
 
 
 func _tint_toy(toy: Node3D, color: Color) -> void:

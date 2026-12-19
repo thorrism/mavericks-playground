@@ -85,7 +85,8 @@ static func prop_scene(theme_name: String, name: String) -> PackedScene:
 ## Put prop `name` under `parent` at `pos`, turned `yaw`, scaled to fit inside `fit` (width x height x
 ## depth, metres) and standing on the floor. `stretch` fills `fit` exactly instead of keeping the model's
 ## shape (for doors, which must fill their doorway). Returns the model, or null if there isn't one.
-static func place_prop(parent: Node3D, theme_name: String, name: String, pos: Vector3, fit: Vector3, yaw := 0.0, stretch := false) -> Node3D:
+## `sink` pushes that share of its height below the floor (tree roots).
+static func place_prop(parent: Node3D, theme_name: String, name: String, pos: Vector3, fit: Vector3, yaw := 0.0, stretch := false, sink := 0.0) -> Node3D:
 	var scene := prop_scene(theme_name, name)
 	if scene == null:
 		return null
@@ -106,7 +107,7 @@ static func place_prop(parent: Node3D, theme_name: String, name: String, pos: Ve
 	model.scale = s3
 	# centre it on the spot, feet on the floor
 	var centre := box.get_center()
-	model.position = Vector3(-centre.x * s3.x, -box.position.y * s3.y, -centre.z * s3.z)
+	model.position = Vector3(-centre.x * s3.x, -box.position.y * s3.y - sink * box.size.y * s3.y, -centre.z * s3.z)
 	holder.add_child(model)
 	return model
 
