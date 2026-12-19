@@ -36,6 +36,8 @@ func _run() -> void:
 	settings.chapter = 0
 	settings.unlocked = 0
 	settings.best_times.fill(0.0)
+	settings.escapes = 0
+	settings.best_time = 0.0
 	game.title_pending = false   # no title screen: straight into the level
 
 	await _test_arena()
