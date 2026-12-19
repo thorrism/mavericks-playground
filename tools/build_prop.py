@@ -2,6 +2,7 @@
 #   pip install bpy
 #   python tools/build_prop.py table                 models/props/table.glb          ->  props/table.glb
 #   python tools/build_prop.py library-shelf 6000    models/props/library-shelf.glb  ->  props/library/shelf.glb
+#   python tools/build_prop.py tree --roots          (a tree: lays its roots flat along the ground)
 # "<theme>-<name>" makes a prop just for one chapter theme (classroom, hallway, library, lunchroom, gym,
 # art, playground, lab); a plain "<name>" is used in every chapter that hasn't got its own.
 # The game's prop names (what each map letter becomes): table, chair, cupboard, shelf, crates,
@@ -12,6 +13,8 @@
 import bpy, glob, os, sys
 
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
+ROOTS = "--roots" in args   # trees: press the bottom of the model (the roots) flat onto the ground
+args = [a for a in args if a != "--roots"]
 NAME = args[0]
 TARGET = int(args[1]) if len(args) > 1 else 5000
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -112,6 +115,16 @@ for v in obj.data.vertices:
     v.co.x -= shift[0]
     v.co.y -= shift[1]
     v.co.z -= shift[2]
+if ROOTS:
+    # the roots are the bottom ~20% of a tree: squash them down so they lie across the floor
+    # instead of arching up off it (the trunk above stays as it was)
+    h = max(v.co.z for v in obj.data.vertices)
+    base = h * 0.2
+    for v in obj.data.vertices:
+        if v.co.z < base:
+            t = v.co.z / base
+            v.co.z = base * t ** 3   # ground hugging at the tips, curving up into the trunk
+    print("roots flattened")
 obj.location = (0, 0, 0)
 obj.name = prop
 

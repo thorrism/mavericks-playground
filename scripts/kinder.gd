@@ -1433,7 +1433,7 @@ func _add_tree(pos: Vector3, seed_value: int) -> void:
 	_world.add_child(holder)
 	var trunk := _add_box(holder, Vector3(0, 2.2, 0), Vector3(0.7, 4.4, 0.7), Color("2a1e16"), true)
 	trunk.rotation.y = 0.3
-	if _prop(holder, "tree", Vector3.ZERO, Vector3(4.5, 7.0, 4.5), 0.0, false, 0.14):   # roots half buried
+	if _prop(holder, "tree", Vector3.ZERO, Vector3(4.5, 7.0, 4.5), 0.0, false, 0.005):   # roots flat on the ground (build_prop.py --roots)
 		_hide_look(trunk)
 		return
 	for i in 3:
