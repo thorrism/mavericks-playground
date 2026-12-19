@@ -202,6 +202,7 @@ func _test_kinder() -> void:
 	_check(new_sounds_ok, "the new creatures' footsteps and voices have data")
 	_check(get_nodes_in_group("monster").size() == monsters.size(), "monsters registered")
 	var labels := world.find_children("*", "Label3D", true, false)
+	labels.append_array(world.find_children("Words*", "Node3D", true, false))   # painted-on word pictures
 	_check(labels.size() >= 3, "%d words scrawled on the walls" % labels.size())
 	_check(doors.size() == 3 and buttons.size() == 2, "%d doors + %d buttons built" % [doors.size(), buttons.size()])
 	var label: Label = level.get_node("HUD/ScoreLabel")

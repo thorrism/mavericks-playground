@@ -34,6 +34,7 @@ var hunt := 1.0                # how far THEY see / hear and how long they keep 
 const MONSTER_LETTERS := "MJONDKG"   # index = Monster.Kind
 
 const TILE := 2.0
+const WORD_METRES_PER_PIXEL := 0.0032   # blood-word pictures: 150 px letters come out about 50 cm tall
 const LOW_WALL_HEIGHT := 1.6
 const FENCE_HEIGHT := 0.7
 
@@ -821,7 +822,11 @@ func _build_level() -> void:
 						if theme.get("decor", true):
 							_decorate_wall(row, col, pos, region)
 				"W":
-					_add_box(_world, pos + Vector3(0, LOW_WALL_HEIGHT / 2.0, 0), Vector3(TILE, LOW_WALL_HEIGHT, TILE), theme.get("low_wall", LOW_WALL_COLOR), true, _surface("walls"))
+					var low := _add_box(_world, pos + Vector3(0, LOW_WALL_HEIGHT / 2.0, 0), Vector3(TILE, LOW_WALL_HEIGHT, TILE), theme.get("low_wall", LOW_WALL_COLOR), true, _surface("walls"))
+					# a real low wall, turned to run the same way as its neighbours
+					var runs_x := (col > 0 and MAP[row][col - 1] == "W") or (col + 1 < MAP[row].length() and MAP[row][col + 1] == "W")
+					if _prop(_world, "low-wall", pos, Vector3(TILE, LOW_WALL_HEIGHT, TILE), 0.0 if runs_x else PI / 2.0, true):
+						_hide_look(low)
 				"=":
 					var fence := _add_box(_world, pos + Vector3(0, FENCE_HEIGHT / 2.0, 0), Vector3(TILE, FENCE_HEIGHT, TILE), theme.get("fence", FENCE_COLOR), true, _surface("wood"))
 					fence.collision_layer = 1 << (FENCE_LAYER - 1)
@@ -1030,8 +1035,8 @@ func _add_poster(pos: Vector3, along_x: bool, color: Color, seed_value: int) -> 
 	holder.rotation.y = 0.0 if along_x else PI / 2.0
 	holder.rotation.z = ((seed_value % 7) - 3) * 0.04
 	_world.add_child(holder)
-	var pictures := Looks.pictures("poster")
-	if not pictures.is_empty():   # a real drawing (pictures/poster1.png ...), taped up crooked
+	var pictures := _drawings()
+	if not pictures.is_empty():   # a kid's drawing (pictures/poster1.png ..., or the built-in ones), taped up crooked
 		Looks.picture(holder, pictures[seed_value % pictures.size()], Vector2(0.7, 0.9), false)
 		return
 	var paper := _add_box(holder, Vector3.ZERO, Vector3(0.7, 0.9, 0.02), color.darkened(0.45), false)
@@ -1039,6 +1044,13 @@ func _add_poster(pos: Vector3, along_x: bool, color: Color, seed_value: int) -> 
 	_add_box(paper, Vector3(0, -0.3, 0.015), Vector3(0.5, 0.1, 0.01), Color("e8e2d0").darkened(0.35), false)
 	var peel := _add_box(paper, Vector3(0.28, 0.38, 0.03), Vector3(0.18, 0.18, 0.01), color.darkened(0.7), false)
 	peel.rotation.z = 0.5
+
+
+## Kids' drawings for posters and floor papers: Lucas's own (pictures/poster1.png ...) when there
+## are any, else the crayon ones in textures/decals/drawing1.png ...
+func _drawings() -> Array[String]:
+	var own := Looks.pictures("poster")
+	return own if not own.is_empty() else Looks.pictures("drawing", "res://textures/decals/")
 
 
 ## A small red handprint, dragged downwards.
@@ -1064,6 +1076,10 @@ func _add_handprint(pos: Vector3, along_x: bool, seed_value: int) -> void:
 
 ## Words scratched into the paint.
 func _add_scrawl(pos: Vector3, normal: Vector3, words: String, seed_value: int) -> void:
+	var at := pos + Vector3(0, 1.75 + (seed_value % 3) * 0.1, 0)
+	var tilt := ((seed_value % 5) - 2) * 0.06
+	if _add_words(_world, words, at, atan2(normal.x, normal.z), tilt, TILE - 0.1):
+		return
 	var label := Label3D.new()
 	label.text = words
 	label.font_size = 96 if words.length() < 6 else 56
@@ -1072,10 +1088,34 @@ func _add_scrawl(pos: Vector3, normal: Vector3, words: String, seed_value: int) 
 	label.outline_modulate = Color(0.1, 0.0, 0.0)
 	label.outline_size = 6
 	label.shaded = true
-	label.position = pos + Vector3(0, 1.75 + (seed_value % 3) * 0.1, 0)
+	label.position = at
 	label.rotation.y = atan2(normal.x, normal.z)
-	label.rotation.z = ((seed_value % 5) - 2) * 0.06
+	label.rotation.z = tilt
 	_world.add_child(label)
+
+
+## Finger-painted blood words from textures/words/<words>.png (made by tools/make_wall_words.py),
+## centred on `pos` with their drips running down below. False when there is no picture for them.
+func _add_words(parent: Node3D, words: String, pos: Vector3, yaw: float, tilt: float, max_width: float) -> bool:
+	var slug := words.to_lower()
+	var cleaned := ""
+	for ch in slug:
+		cleaned += ch if (ch >= "a" and ch <= "z") or (ch >= "0" and ch <= "9") else "-"
+	while cleaned.contains("--"):
+		cleaned = cleaned.replace("--", "-")
+	var path := "res://textures/words/%s.png" % cleaned.trim_prefix("-").trim_suffix("-")
+	if not ResourceLoader.exists(path):
+		return false
+	var tex: Texture2D = load(path)
+	var metres := minf(WORD_METRES_PER_PIXEL, max_width / tex.get_width())
+	var holder := Node3D.new()
+	holder.name = "Words"
+	holder.position = pos
+	holder.rotation = Vector3(0, yaw, tilt)
+	parent.add_child(holder)
+	# the picture has room for drips under the words: drop it so the words sit on `pos`
+	Looks.picture(holder, path, Vector2(tex.get_width(), tex.get_height()) * metres, true, Vector3(0, -110 * metres, 0))
+	return true
 
 
 ## A tall wooden cupboard with its doors hanging open, back to the wall. Step inside to hide.
@@ -1136,6 +1176,8 @@ func _add_cupboard(row: int, col: int, pos: Vector3) -> void:
 		hinges.append(hinge)
 	_cupboard_doors[Vector2i(col, row)] = hinges
 	# something scratched inside the back
+	if _add_words(holder, "hide", Vector3(0, 1.5, -0.91), 0.0, 0.0, 0.7):
+		return
 	var label := Label3D.new()
 	label.text = "hide"
 	label.font_size = 64
@@ -1217,7 +1259,7 @@ func _add_clutter(row: int, col: int, pos: Vector3) -> void:
 			var block := _add_box(_world, pos + spread + Vector3((i - 1) * 0.3, 0.12, (i % 2) * 0.25), Vector3(0.24, 0.24, 0.24), BLOCK_COLORS[(hash_value + i) % BLOCK_COLORS.size()], false)
 			block.rotation.y = (hash_value + i * 5) * 0.4
 	elif hash_value < 15:
-		var drawings := Looks.pictures("poster")
+		var drawings := _drawings()
 		if not drawings.is_empty():   # kids' drawings dropped on the floor
 			for i in 2:
 				var sheet := Node3D.new()
@@ -1332,9 +1374,14 @@ func _add_tank(pos: Vector3, glow: Color, seed_value: int) -> void:
 	_world.add_child(holder)
 	var h := 3.2
 	var metal := Color("3a4444")
-	_add_box(holder, Vector3(0, 0.2, 0), Vector3(TILE - 0.2, 0.4, TILE - 0.2), metal, true)
-	_add_box(holder, Vector3(0, h - 0.15, 0), Vector3(TILE - 0.2, 0.3, TILE - 0.2), metal, false)
+	var base := _add_box(holder, Vector3(0, 0.2, 0), Vector3(TILE - 0.2, 0.4, TILE - 0.2), metal, true)
+	var lid := _add_box(holder, Vector3(0, h - 0.15, 0), Vector3(TILE - 0.2, 0.3, TILE - 0.2), metal, false)
 	var broken := seed_value % 3 != 1
+	# a real tank: the metal frame (base, lid, corner posts, pipes); the game keeps its own glass and glow inside
+	var real_tank := _prop(holder, "tank-broken" if broken else "tank", Vector3.ZERO, Vector3(TILE - 0.1, 0.9 if broken else h, TILE - 0.1), 0.0, true)
+	if real_tank:
+		_hide_look(base)
+		lid.visible = false
 	var liquid := _add_box(holder, Vector3(0, 0.4 + (0.6 if broken else h - 0.7) / 2.0, 0), Vector3(TILE - 0.5, 0.6 if broken else h - 0.7, TILE - 0.5), glow.darkened(0.3), true) as StaticBody3D
 	var liquid_mesh: MeshInstance3D = liquid.get_child(0)
 	var mat := liquid_mesh.material_override as StandardMaterial3D
@@ -1350,7 +1397,8 @@ func _add_tank(pos: Vector3, glow: Color, seed_value: int) -> void:
 	if broken:
 		glass.scale.y = 0.35   # only the bottom of the glass is left
 		glass.position.y = 0.4 + (h - 0.7) * 0.35 / 2.0
-		for i in 5:   # shards on the floor outside
+		glass.visible = real_tank == null   # the smashed tank model has its own jagged glass
+		for i in 5 if real_tank == null else 0:   # shards on the floor outside
 			var shard := _add_box(holder, Vector3(0.9 + (i % 3) * 0.25, 0.01, (i - 2) * 0.3), Vector3(0.2 + (i % 2) * 0.15, 0.01, 0.12), Color(0.7, 0.95, 0.85), false)
 			shard.rotation.y = i * 1.1 + seed_value
 		var spill := _add_box(holder, Vector3(1.2, 0.004, 0.2), Vector3(1.2, 0.006, 1.4), glow.darkened(0.5), false) as MeshInstance3D
@@ -1360,14 +1408,24 @@ func _add_tank(pos: Vector3, glow: Color, seed_value: int) -> void:
 		spill_mat.emission_energy_multiplier = 0.5
 	else:
 		# something still in there
-		_add_box(holder, Vector3(0, 1.4, 0), Vector3(0.5, 1.6, 0.4), Color(0.05, 0.12, 0.08), false)
-		_add_box(holder, Vector3(0, 2.4, 0), Vector3(0.36, 0.4, 0.36), Color(0.05, 0.12, 0.08), false)
-		for x in [-0.09, 0.09]:
-			var eye := _add_box(holder, Vector3(x, 2.45, 0.19), Vector3(0.06, 0.06, 0.02), Color(1.0, 0.9, 0.7), false) as MeshInstance3D
-			var eye_mat := eye.material_override as StandardMaterial3D
-			eye_mat.emission_enabled = true
-			eye_mat.emission = Color(1.0, 0.8, 0.5)
-			eye_mat.emission_energy_multiplier = 2.0
+		if not _prop(holder, "tank-creature", Vector3(0, 0.55, 0), Vector3(0.9, 2.3, 0.7), PI):
+			_add_tank_creature(holder)
+	_add_tank_light(holder, glow, seed_value)
+
+
+## Something dark curled up in the liquid, eyes glowing.
+func _add_tank_creature(holder: Node3D) -> void:
+	_add_box(holder, Vector3(0, 1.4, 0), Vector3(0.5, 1.6, 0.4), Color(0.05, 0.12, 0.08), false)
+	_add_box(holder, Vector3(0, 2.4, 0), Vector3(0.36, 0.4, 0.36), Color(0.05, 0.12, 0.08), false)
+	for x in [-0.09, 0.09]:
+		var eye := _add_box(holder, Vector3(x, 2.45, 0.19), Vector3(0.06, 0.06, 0.02), Color(1.0, 0.9, 0.7), false) as MeshInstance3D
+		var eye_mat := eye.material_override as StandardMaterial3D
+		eye_mat.emission_enabled = true
+		eye_mat.emission = Color(1.0, 0.8, 0.5)
+		eye_mat.emission_energy_multiplier = 2.0
+
+
+func _add_tank_light(holder: Node3D, glow: Color, seed_value: int) -> void:
 	var light := OmniLight3D.new()
 	light.light_color = glow
 	light.light_energy = 1.1
