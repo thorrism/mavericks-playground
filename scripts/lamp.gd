@@ -25,6 +25,7 @@ func _ready() -> void:
 	add_child(_light)
 
 	var fixture := MeshInstance3D.new()
+	fixture.name = "Fixture"
 	var fixture_mesh := BoxMesh.new()
 	fixture_mesh.size = Vector3(1.2, 0.1, 0.4)
 	fixture.mesh = fixture_mesh

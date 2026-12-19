@@ -59,6 +59,7 @@ const THEMES: Dictionary = {
 		"stripes": [Color("c8a878"), Color("b8b080"), Color("d0a080")],
 		"words": ["shhh", "quiet", "it reads in the dark", "HELP", "don't turn the page", "they can hear you"],
 		"shelf": Color("4a3020"), "table": Color("5a4030"), "lamps": [Color("ffb070"), Color("ffd090")],
+		"surfaces": {"floor": "wood"},
 	},
 	"lunchroom": {
 		"wall_height": 3.5,
@@ -73,6 +74,7 @@ const THEMES: Dictionary = {
 		"stripes": [Color("90b0e0"), Color("e09090"), Color("c0c0c0")],
 		"words": ["RUN FASTER", "jump", "it never gets tired", "HELP", "no time outs", "they can hear you"],
 		"crate": Color("2a4a8a"), "table": Color("6a6a6a"), "lamps": [Color("ffffff"), Color("e0e0ff")],
+		"surfaces": {"floor": "wood"},
 	},
 	"art": {
 		"wall_height": 3.8,
@@ -86,6 +88,7 @@ const THEMES: Dictionary = {
 		"floor": Color("22301c"), "outside": Color("151e12"), "walls": [Color("1e3a1e"), Color("243e22")],
 		"low_wall": Color("4a3a34"), "fence": Color("555a5e"), "shelf": Color("6a3a2a"), "crate": Color("8a3a2a"),
 		"lamps": [Color("ffd9a0")], "words": [],
+		"surfaces": {"floor": "concrete", "outside": "", "walls": "", "pillar": ""},
 	},
 	"lab": {
 		"wall_height": 5.4, "ambient": 0.05, "glow": Color("46ff70"),
@@ -93,9 +96,16 @@ const THEMES: Dictionary = {
 		"stripes": [Color("80c0b0"), Color("a0a0c0"), Color("70b0a0")],
 		"words": ["SUBJECT 7 ESCAPED", "it went wrong", "seal the lab", "HELP", "we made them", "DON'T OPEN THE TANKS", "they grew"],
 		"shelf": Color("2a3a3a"), "crate": Color("3a3a3a"), "table": Color("5a6a6a"), "lamps": [Color("70ff90"), Color("c0ffd0")],
+		"surfaces": {"floor": "concrete", "ceiling": "metal"},
 	},
 }
 
+## Real textures (folders in textures/) for each kind of surface - a theme can swap any with "surfaces".
+## A folder that isn't there yet just means flat paint, as before.
+const DEFAULT_SURFACES: Dictionary = {
+	"floor": "linoleum", "walls": "plaster", "ceiling": "ceiling_tiles", "pillar": "concrete",
+	"wood": "wood", "metal": "metal", "outside": "concrete",
+}
 # Colours - faded kindergarten paint under years of grime. Change these to redecorate!
 const FLOOR_COLOR := Color("4a4640")
 const CEILING_COLOR := Color("2a2826")
@@ -770,7 +780,7 @@ func _build_level() -> void:
 	var floor_size := Vector3((cols + 6) * TILE, 1.0, (rows + 8) * TILE)
 	if outdoors:
 		floor_size = Vector3((cols + 60) * TILE, 1.0, (rows + 60) * TILE)   # a dark field all round
-	_add_box(_world, Vector3(0, -0.52, 0), floor_size, theme.get("outside", OUTSIDE_COLOR), true)
+	_add_box(_world, Vector3(0, -0.52, 0), floor_size, theme.get("outside", OUTSIDE_COLOR), true, _surface("outside"))
 	# invisible fence round the edge of the world so nobody can fall off it
 	for side in [-1.0, 1.0]:
 		var x_wall := _add_box(_world, Vector3(side * (floor_size.x / 2.0 + 0.5), 2.5, 0), Vector3(1.0, 6.0, floor_size.z + 2.0), OUTSIDE_COLOR, true)
@@ -783,9 +793,9 @@ func _build_level() -> void:
 	var ceiling_color: Color = theme.get("ceiling", CEILING_COLOR)
 	for row in rows:
 		var z := _tile_pos(row, 0).z
-		_add_box(_world, Vector3(0, -0.5, z), Vector3(cols * TILE, 1.0, TILE), floor_color, false)
+		_add_box(_world, Vector3(0, -0.5, z), Vector3(cols * TILE, 1.0, TILE), floor_color, false, _surface("floor"))
 		if not outdoors:
-			_add_box(_world, Vector3(0, wall_height + 0.1, z), Vector3(cols * TILE, 0.2, TILE), ceiling_color, false)
+			_add_box(_world, Vector3(0, wall_height + 0.1, z), Vector3(cols * TILE, 0.2, TILE), ceiling_color, false, _surface("ceiling"))
 	var timed: Dictionary = chapter_def.get("timed", {})
 
 	var toy_index := 0
@@ -802,17 +812,21 @@ func _build_level() -> void:
 					var region := _region_of(row, col)
 					var palette: Array = theme.get("walls", WALL_COLORS)
 					var color: Color = palette[region % palette.size()]
+					if Looks.has_surface(_surface("walls")):
+						color = palette[0]   # one paint all round: a wall shared by two rooms can't be two colours
 					if outdoors:
 						_add_hedge(pos, color, row * 7 + col * 13)
 					else:
-						_add_box(_world, pos + Vector3(0, wall_height / 2.0, 0), Vector3(TILE, wall_height, TILE), color, true)
+						_add_box(_world, pos + Vector3(0, wall_height / 2.0, 0), Vector3(TILE, wall_height, TILE), color, true, _surface("walls"))
 						if theme.get("decor", true):
 							_decorate_wall(row, col, pos, region)
 				"W":
-					_add_box(_world, pos + Vector3(0, LOW_WALL_HEIGHT / 2.0, 0), Vector3(TILE, LOW_WALL_HEIGHT, TILE), theme.get("low_wall", LOW_WALL_COLOR), true)
+					_add_box(_world, pos + Vector3(0, LOW_WALL_HEIGHT / 2.0, 0), Vector3(TILE, LOW_WALL_HEIGHT, TILE), theme.get("low_wall", LOW_WALL_COLOR), true, _surface("walls"))
 				"=":
-					var fence := _add_box(_world, pos + Vector3(0, FENCE_HEIGHT / 2.0, 0), Vector3(TILE, FENCE_HEIGHT, TILE), theme.get("fence", FENCE_COLOR), true)
+					var fence := _add_box(_world, pos + Vector3(0, FENCE_HEIGHT / 2.0, 0), Vector3(TILE, FENCE_HEIGHT, TILE), theme.get("fence", FENCE_COLOR), true, _surface("wood"))
 					fence.collision_layer = 1 << (FENCE_LAYER - 1)
+					if _prop(_world, "fence", pos, Vector3(TILE, FENCE_HEIGHT + 0.2, TILE), 0.0 if (row + col) % 2 == 0 else PI / 2.0):
+						_hide_look(fence)
 				"S":
 					if outdoors:
 						_add_swings(row, col, pos)
@@ -827,7 +841,7 @@ func _build_level() -> void:
 					if outdoors:
 						_add_tree(pos, row * 19 + col * 23)
 					else:
-						_add_box(_world, pos + Vector3(0, wall_height / 2.0, 0), Vector3(1.0, wall_height, 1.0), PILLAR_COLOR, true)
+						_add_box(_world, pos + Vector3(0, wall_height / 2.0, 0), Vector3(1.0, wall_height, 1.0), PILLAR_COLOR, true, _surface("pillar"))
 				"P":
 					robot.position = pos + Vector3(0, 0.1, 0)
 					robot.set_spawn_here()
@@ -837,6 +851,13 @@ func _build_level() -> void:
 					toy.position = pos + Vector3(0, 0.8, 0)
 					_world.add_child(toy)
 					_tint_toy(toy, TOY_COLORS[toy_index % TOY_COLORS.size()])
+					var toy_model := _prop(toy, "toy%d" % (toy_index + 1), Vector3(0, -0.45, 0), Vector3(0.8, 0.8, 0.8))
+					if toy_model == null:
+						toy_model = _prop(toy, "toy", Vector3(0, -0.45, 0), Vector3(0.8, 0.8, 0.8))
+					if toy_model:
+						toy.get_node("Block").visible = false
+						if toy.has_node("Ball"):
+							toy.get_node("Ball").visible = false
 					toy_index += 1
 					_toy_count = toy_index
 				"L":
@@ -849,10 +870,14 @@ func _build_level() -> void:
 						# a street lamp: a pole with the light up top, a wider but no brighter pool
 						lamp.position = pos + Vector3(0.6, 4.2, 0.6)
 						lamp.light_range = 8.0
-						_add_box(_world, pos + Vector3(0.6, 2.1, 0.6), Vector3(0.14, 4.2, 0.14), Color("2a2a2e"), true)
+						var pole := _add_box(_world, pos + Vector3(0.6, 2.1, 0.6), Vector3(0.14, 4.2, 0.14), Color("2a2a2e"), true)
+						if _prop(_world, "street-lamp", pos + Vector3(0.6, 0, 0.6), Vector3(1.2, 4.5, 1.2), (row + col) * 0.8):
+							_hide_look(pole)
 					else:
 						lamp.position = pos + Vector3(0, wall_height - 0.2, 0)
 					_world.add_child(lamp)
+					if not outdoors and _prop(lamp, "lamp", Vector3(0, -0.22, 0), Vector3(1.3, 0.42, 0.5)):
+						lamp.get_node("Fixture").visible = false   # the glowing tube stays: it's what flickers
 					lamp_index += 1
 				"X":
 					exit_door = _make_door(pos, EXIT_COLOR, _door_faces_x(row, col, rows, cols), Vector2i(col, row))
@@ -889,6 +914,9 @@ func _build_level() -> void:
 						button.color = DOOR_COLORS[idx % DOOR_COLORS.size()]
 						button.position = pos
 						_world.add_child(button)
+						var pad := _prop(button, "button", Vector3(0, 0.02, 0), Vector3(1.2, 0.35, 1.2))
+						if pad:
+							button.use_model(pad)
 						if not buttons.has(ch):
 							buttons[ch] = []
 						buttons[ch].append(button)
@@ -1002,6 +1030,10 @@ func _add_poster(pos: Vector3, along_x: bool, color: Color, seed_value: int) -> 
 	holder.rotation.y = 0.0 if along_x else PI / 2.0
 	holder.rotation.z = ((seed_value % 7) - 3) * 0.04
 	_world.add_child(holder)
+	var pictures := Looks.pictures("poster")
+	if not pictures.is_empty():   # a real drawing (pictures/poster1.png ...), taped up crooked
+		Looks.picture(holder, pictures[seed_value % pictures.size()], Vector2(0.7, 0.9), false)
+		return
 	var paper := _add_box(holder, Vector3.ZERO, Vector3(0.7, 0.9, 0.02), color.darkened(0.45), false)
 	_add_box(paper, Vector3(0, 0.1, 0.015), Vector3(0.45, 0.45, 0.01), color.lightened(0.3).darkened(0.2), false)
 	_add_box(paper, Vector3(0, -0.3, 0.015), Vector3(0.5, 0.1, 0.01), Color("e8e2d0").darkened(0.35), false)
@@ -1016,6 +1048,11 @@ func _add_handprint(pos: Vector3, along_x: bool, seed_value: int) -> void:
 	holder.rotation.y = 0.0 if along_x else PI / 2.0
 	holder.rotation.z = ((seed_value % 5) - 2) * 0.2
 	_world.add_child(holder)
+	var prints := Looks.pictures("handprint", "res://textures/decals/")
+	if not prints.is_empty():   # painted on: a bloody hand, smeared down, dripping
+		holder.rotation.z *= 0.4
+		Looks.picture(holder, prints[seed_value % prints.size()], Vector2(0.32, 0.64), true, Vector3(0, -0.12, 0))
+		return
 	_add_box(holder, Vector3.ZERO, Vector3(0.16, 0.2, 0.01), BLOOD_COLOR, false)
 	for i in 4:
 		_add_box(holder, Vector3((i - 1.5) * 0.045, 0.17, 0), Vector3(0.035, 0.16, 0.01), BLOOD_COLOR, false)
@@ -1067,12 +1104,20 @@ func _add_cupboard(row: int, col: int, pos: Vector3) -> void:
 	holder.rotation.y = atan2(facing.x, facing.z)   # local +Z = the open front
 	_world.add_child(holder)
 	var wood := CUPBOARD_COLOR
-	_add_box(holder, Vector3(0, 1.2, -0.95), Vector3(1.6, 2.4, 0.06), wood.lightened(0.12), true)
-	_add_box(holder, Vector3(-0.77, 1.2, -0.48), Vector3(0.06, 2.4, 1.0), wood, true)
-	_add_box(holder, Vector3(0.77, 1.2, -0.48), Vector3(0.06, 2.4, 1.0), wood, true)
-	_add_box(holder, Vector3(0, 2.37, -0.48), Vector3(1.6, 0.06, 1.0), wood.darkened(0.2), true)
-	_add_box(holder, Vector3(0, 2.05, -0.5), Vector3(1.5, 0.04, 0.9), wood.darkened(0.4), false)   # a shelf above your head
-	_add_box(holder, Vector3(0, 0.03, -0.48), Vector3(1.6, 0.06, 1.0), wood.darkened(0.5), false)
+	var grain := _surface("wood")
+	var shell: Array[Node3D] = [
+		_add_box(holder, Vector3(0, 1.2, -0.95), Vector3(1.6, 2.4, 0.06), wood.lightened(0.12), true, grain),
+		_add_box(holder, Vector3(-0.77, 1.2, -0.48), Vector3(0.06, 2.4, 1.0), wood, true, grain),
+		_add_box(holder, Vector3(0.77, 1.2, -0.48), Vector3(0.06, 2.4, 1.0), wood, true, grain),
+		_add_box(holder, Vector3(0, 2.37, -0.48), Vector3(1.6, 0.06, 1.0), wood.darkened(0.2), true, grain),
+		_add_box(holder, Vector3(0, 2.05, -0.5), Vector3(1.5, 0.04, 0.9), wood.darkened(0.4), false, grain),   # a shelf above your head
+		_add_box(holder, Vector3(0, 0.03, -0.48), Vector3(1.6, 0.06, 1.0), wood.darkened(0.5), false, grain),
+	]
+	# a real wardrobe model (no doors on it: the game swings its own) - the boxes stay as its walls
+	# stretched to the box exactly, so the game's doors hang right on its front edges
+	if _prop(holder, "cupboard", Vector3(0, 0, -0.48), Vector3(1.62, 2.42, 1.02), 0.0, true):
+		for part in shell:
+			_hide_look(part)
 	# two doors, hanging open (they swing shut once you're inside - see _swing_cupboard_doors)
 	var hinges: Array = []
 	for i in 2:
@@ -1081,8 +1126,13 @@ func _add_cupboard(row: int, col: int, pos: Vector3) -> void:
 		hinge.position = Vector3(side * 0.8, 1.2, 0.02)
 		hinge.rotation.y = side * DOOR_OPEN_ANGLES[i]
 		holder.add_child(hinge)
-		var panel := _add_box(hinge, Vector3(-side * 0.39, 0.0, 0.0), Vector3(0.78, 2.35, 0.04), wood.darkened(0.1), false)
-		_add_box(panel, Vector3(-side * 0.3, 0.0, 0.03), Vector3(0.05, 0.16, 0.03), Color("2a2420"), false)   # handle
+		var panel := _add_box(hinge, Vector3(-side * 0.39, 0.0, 0.0), Vector3(0.78, 2.35, 0.04), wood.darkened(0.1), false, grain)
+		var handle := _add_box(panel, Vector3(-side * 0.3, 0.0, 0.03), Vector3(0.05, 0.16, 0.03), Color("2a2420"), false)
+		# a real wardrobe door (turned round for the right one, so both handles meet in the middle)
+		var door_model := _prop(panel, "cupboard-door", Vector3(0, -1.175, 0), Vector3(0.78, 2.35, 0.05), 0.0 if side < 0.0 else PI, true)
+		if door_model:
+			(panel as MeshInstance3D).mesh = null
+			handle.visible = false
 		hinges.append(hinge)
 	_cupboard_doors[Vector2i(col, row)] = hinges
 	# something scratched inside the back
@@ -1114,6 +1164,10 @@ func _add_table(pos: Vector3, seed_value: int) -> void:
 	shape.position = Vector3(0, size.y / 2.0, 0)
 	body.add_child(shape)
 	holder.add_child(body)
+	if _prop(body, "table", Vector3.ZERO, Vector3(size.x, size.y + 0.15, size.z)):
+		_add_chair(holder, Vector3(0, 0, 0.85), PI, CHAIR_COLORS[seed_value % CHAIR_COLORS.size()], false)
+		_add_chair(holder, Vector3(0.2, 0, -0.9), 0.4, CHAIR_COLORS[(seed_value + 1) % CHAIR_COLORS.size()], seed_value % 3 != 0)
+		return
 	_add_box(body, Vector3(0, size.y - 0.03, 0), Vector3(size.x, 0.06, size.z), wood, false)
 	for x in [-size.x / 2.0 + 0.08, size.x / 2.0 - 0.08]:
 		for z in [-size.z / 2.0 + 0.08, size.z / 2.0 - 0.08]:
@@ -1134,6 +1188,8 @@ func _add_chair(parent: Node3D, pos: Vector3, yaw: float, color: Color, fallen: 
 		chair.rotation.z = PI / 2.0
 		chair.position.y = 0.18
 	parent.add_child(chair)
+	if _prop(chair, "chair", Vector3.ZERO, Vector3(0.38, 0.8, 0.38)):   # a real chair (Meshy faces +Z, like these boxes)
+		return
 	_add_box(chair, Vector3(0, 0.3, 0), Vector3(0.36, 0.04, 0.36), color, false)
 	_add_box(chair, Vector3(0, 0.5, -0.16), Vector3(0.36, 0.4, 0.04), color.darkened(0.15), false)
 	for x in [-0.15, 0.15]:
@@ -1147,21 +1203,43 @@ func _add_clutter(row: int, col: int, pos: Vector3) -> void:
 	var hash_value := (row * 53 + col * 97 + (row * col) % 13) % 100
 	if outdoors:
 		if hash_value < 12:   # a tuft of long grass
+			if _prop(_world, "grass", pos + Vector3(((hash_value * 7) % 5 - 2) * 0.15, 0, 0), Vector3(1.0, 0.6, 1.0), hash_value * 0.7):
+				return
 			for i in 3:
 				var blade := _add_box(_world, pos + Vector3((i - 1) * 0.25, 0.2, (i % 2) * 0.2), Vector3(0.05, 0.4, 0.05), TREE_COLORS[i % 2].lightened(0.15), false)
 				blade.rotation.z = ((hash_value + i) % 5 - 2) * 0.15
 		return
 	var spread := Vector3(((hash_value * 7) % 11 - 5) * 0.1, 0, ((hash_value * 13) % 11 - 5) * 0.1)
 	if hash_value < 9:
+		if _prop(_world, "blocks", pos + spread, Vector3(0.9, 0.45, 0.9), hash_value * 0.4):
+			return
 		for i in 2 + hash_value % 2:
 			var block := _add_box(_world, pos + spread + Vector3((i - 1) * 0.3, 0.12, (i % 2) * 0.25), Vector3(0.24, 0.24, 0.24), BLOCK_COLORS[(hash_value + i) % BLOCK_COLORS.size()], false)
 			block.rotation.y = (hash_value + i * 5) * 0.4
 	elif hash_value < 15:
+		var drawings := Looks.pictures("poster")
+		if not drawings.is_empty():   # kids' drawings dropped on the floor
+			for i in 2:
+				var sheet := Node3D.new()
+				sheet.position = pos + spread + Vector3(i * 0.35, 0.006 + i * 0.002, i * 0.2)
+				sheet.rotation = Vector3(-PI / 2.0, (hash_value + i * 4) * 0.5, 0)
+				_world.add_child(sheet)
+				Looks.picture(sheet, drawings[(hash_value + i) % drawings.size()], Vector2(0.3, 0.4), false)
+			return
 		for i in 2:
 			var paper := _add_box(_world, pos + spread + Vector3(i * 0.35, 0.005 + i * 0.003, i * 0.2), Vector3(0.3, 0.004, 0.42), PAPER_COLOR.darkened(0.2 + i * 0.1), false)
 			paper.rotation.y = (hash_value + i * 4) * 0.5
 			_add_box(paper, Vector3(0, 0.003, 0), Vector3(0.14, 0.002, 0.14), POSTER_COLORS[(hash_value + i) % POSTER_COLORS.size()].darkened(0.5), false)
 	elif hash_value < 19:
+		var pools := Looks.pictures("puddle", "res://textures/decals/")
+		if not pools.is_empty():   # a dark, glossy pool on the floor
+			var pool := Node3D.new()
+			pool.position = pos + spread + Vector3(0, 0.006, 0)
+			pool.rotation = Vector3(-PI / 2.0, hash_value * 0.3, 0)
+			_world.add_child(pool)
+			var size := 1.1 + (hash_value % 3) * 0.2
+			Looks.picture(pool, pools[hash_value % pools.size()], Vector2(size, size), true)
+			return
 		var puddle := _add_box(_world, pos + spread + Vector3(0, 0.004, 0), Vector3(0.9 + (hash_value % 3) * 0.2, 0.006, 0.7), BLOOD_COLOR.darkened(0.3), false) as MeshInstance3D
 		puddle.rotation.y = hash_value * 0.3
 		var mat := puddle.material_override as StandardMaterial3D
@@ -1183,6 +1261,17 @@ func _make_door(pos: Vector3, color: Color, along_x: bool, cell: Vector2i) -> St
 	door.opened.connect(func(): _grid.set_point_solid(cell, false))   # monsters can follow you through
 	door.closed.connect(func(): _grid.set_point_solid(cell, true))
 	_world.add_child(door)
+	# a real door model fills the doorway and slides up with it; coloured doors are tinted to match their button
+	var exit := color == EXIT_COLOR
+	var slab: MeshInstance3D = door.get_child(0)
+	var model := _prop(slab, "exit-door" if exit else "door", Vector3(0, -wall_height / 2.0, 0), Vector3(TILE, wall_height, 0.4), 0.0 if along_x else PI / 2.0, true)
+	if model:
+		slab.mesh = null
+		for child in slab.get_children():
+			if child is MeshInstance3D:
+				child.visible = false
+		if not exit:
+			Looks.tint(model, color.lightened(0.25))
 	return door
 
 
@@ -1200,6 +1289,13 @@ func _add_shelf(row: int, col: int, pos: Vector3) -> void:
 		return
 	var body := _add_box(_world, pos + Vector3(0, h / 2.0, 0), Vector3(TILE - 0.1, h, TILE - 0.1), color, true)
 	var seed_value := row * 11 + col * 5
+	# a real bookcase / row of lockers: two of them back to back, one facing each way
+	var yaw := 0.0 if (row + col) % 2 == 0 else PI / 2.0
+	var facing := Vector3(sin(yaw), 0, cos(yaw))
+	if _prop(_world, "shelf", pos + facing * TILE / 4.0, Vector3(TILE - 0.1, h, TILE / 2.0 - 0.05), yaw):
+		_prop(_world, "shelf", pos - facing * TILE / 4.0, Vector3(TILE - 0.1, h, TILE / 2.0 - 0.05), yaw + PI)
+		_hide_look(body)
+		return
 	if chapter_def.get("theme", "") == "hallway":
 		# locker doors down each side, a couple hanging open
 		for side in [-1.0, 1.0]:
@@ -1303,6 +1399,8 @@ func _add_crates(pos: Vector3, seed_value: int) -> void:
 	shape.position = Vector3(0, 0.85, 0)
 	body.add_child(shape)
 	holder.add_child(body)
+	if _prop(body, "crates", Vector3.ZERO, Vector3(TILE - 0.2, 1.8, TILE - 0.2)):
+		return
 	_add_box(body, Vector3(-0.4, 0.4, -0.35), Vector3(0.9, 0.8, 0.9), color, false)
 	_add_box(body, Vector3(0.45, 0.4, 0.4), Vector3(0.85, 0.8, 0.85), color.darkened(0.15), false)
 	_add_box(body, Vector3(-0.35, 0.4, 0.5), Vector3(0.8, 0.8, 0.7), color.lightened(0.1), false)
@@ -1317,6 +1415,10 @@ func _add_crates(pos: Vector3, seed_value: int) -> void:
 func _add_hedge(pos: Vector3, color: Color, seed_value: int) -> void:
 	var h := 2.6
 	var body := _add_box(_world, pos + Vector3(0, h / 2.0, 0), Vector3(TILE, h, TILE), color, true)
+	# a real hedge model, stretched a little past its square so the next one overlaps it (no gaps)
+	if _prop(_world, "hedge", pos, Vector3(TILE * 1.15, h, TILE * 1.15), (seed_value % 4) * PI / 2.0, true):
+		_hide_look(body)
+		return
 	for i in 3:
 		var lump := _add_box(body, Vector3(((seed_value + i * 7) % 5 - 2) * 0.25, h / 2.0 - 0.3 + (i % 2) * 0.5, ((seed_value + i * 3) % 5 - 2) * 0.25), Vector3(1.4 + (i % 2) * 0.5, 1.0, 1.4 + ((i + 1) % 2) * 0.5), color.lightened(0.08 * i), false)
 		lump.rotation.y = (seed_value + i) * 0.4
@@ -1331,6 +1433,9 @@ func _add_tree(pos: Vector3, seed_value: int) -> void:
 	_world.add_child(holder)
 	var trunk := _add_box(holder, Vector3(0, 2.2, 0), Vector3(0.7, 4.4, 0.7), Color("2a1e16"), true)
 	trunk.rotation.y = 0.3
+	if _prop(holder, "tree", Vector3.ZERO, Vector3(4.5, 7.0, 4.5), 0.0, false, 0.005):   # roots flat on the ground (build_prop.py --roots)
+		_hide_look(trunk)
+		return
 	for i in 3:
 		var branch := _add_box(holder, Vector3(((i % 2) * 2 - 1) * 0.6, 3.0 + i * 0.6, (i - 1) * 0.5), Vector3(0.2, 1.6, 0.2), Color("2a1e16"), false)
 		branch.rotation.z = ((i % 2) * 2 - 1) * 0.7
@@ -1355,6 +1460,8 @@ func _add_swings(row: int, col: int, pos: Vector3) -> void:
 	shape.position = Vector3(0, 1.3, 0)
 	body.add_child(shape)
 	holder.add_child(body)
+	if _prop(body, "swings", Vector3.ZERO, Vector3(TILE, 2.8, 1.4)):
+		return
 	for side in [-1.0, 1.0]:
 		for z in [-0.5, 0.5]:
 			var leg := _add_box(body, Vector3(side * 0.85, 1.3, z), Vector3(0.1, 2.7, 0.1), rust, false)
@@ -1389,6 +1496,8 @@ func _add_slide(row: int, col: int, pos: Vector3) -> void:
 	shape.position = Vector3(0, 1.0, 0)
 	body.add_child(shape)
 	holder.add_child(body)
+	if _prop(body, "slide", Vector3.ZERO, Vector3(TILE - 0.1, 2.2, TILE - 0.1)):
+		return
 	_add_box(body, Vector3(-0.6, 0.9, 0), Vector3(0.7, 1.8, 0.8), paint.darkened(0.4), false)   # ladder tower
 	for i in 5:
 		_add_box(body, Vector3(-0.6, 0.3 + i * 0.35, 0.42), Vector3(0.5, 0.04, 0.04), Color("9a9a9a"), false)
@@ -1412,6 +1521,32 @@ func _tile_pos(row: int, col: int) -> Vector3:
 	return Vector3((col - cols / 2.0 + 0.5) * TILE, 0.0, (row - rows / 2.0 + 0.5) * TILE)
 
 
+## The texture for a kind of surface in this chapter: "floor", "walls", "ceiling", "wood" ... ("" = none)
+func _surface(kind: String) -> String:
+	var surfaces: Dictionary = theme.get("surfaces", DEFAULT_SURFACES)
+	return surfaces.get(kind, DEFAULT_SURFACES.get(kind, ""))
+
+
+## Paint colours are dark because they were the whole look; on top of a real texture they'd be
+## too dark, so lift them towards white (the texture brings back the dirt).
+func _paint(color: Color) -> Color:
+	return color.lerp(Color.WHITE, 0.35)
+
+
+## Hide a box's looks but keep it solid (a real prop model is standing in for it).
+func _hide_look(node: Node) -> void:
+	if node is MeshInstance3D:
+		(node as MeshInstance3D).visible = false
+	for child in node.get_children():
+		if child is MeshInstance3D:
+			(child as MeshInstance3D).visible = false
+
+
+## A prop model from props/ (see looks.gd), or null if there isn't one for this chapter.
+func _prop(parent: Node3D, name: String, pos: Vector3, fit: Vector3, yaw := 0.0, stretch := false, sink := 0.0) -> Node3D:
+	return Looks.place_prop(parent, chapter_def.get("theme", "classroom"), name, pos, fit, yaw, stretch, sink)
+
+
 func _tint_toy(toy: Node3D, color: Color) -> void:
 	var block: MeshInstance3D = toy.get_node("Block")
 	var mat: StandardMaterial3D = block.material_override.duplicate()
@@ -1423,14 +1558,18 @@ func _tint_toy(toy: Node3D, color: Color) -> void:
 		toy.get_node("Glow").light_color = color
 
 
-func _add_box(parent: Node3D, pos: Vector3, size: Vector3, color: Color, solid: bool) -> Node3D:
+## A box. With a `surface` (a folder in textures/, see looks.gd) it gets that real material tinted
+## `color` instead of flat paint - shared, so never change a surfaced box's material afterwards.
+func _add_box(parent: Node3D, pos: Vector3, size: Vector3, color: Color, solid: bool, surface := "") -> Node3D:
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 0.9
+	var mat: StandardMaterial3D = Looks.surface(surface, _paint(color)) if surface != "" else null
+	if mat == null:
+		mat = StandardMaterial3D.new()
+		mat.albedo_color = color
+		mat.roughness = 0.9
 	mi.material_override = mat
 	if not solid:
 		mi.position = pos

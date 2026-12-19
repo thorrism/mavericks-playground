@@ -36,6 +36,8 @@ func _run() -> void:
 	settings.chapter = 0
 	settings.unlocked = 0
 	settings.best_times.fill(0.0)
+	settings.escapes = 0
+	settings.best_time = 0.0
 	game.title_pending = false   # no title screen: straight into the level
 
 	await _test_arena()
@@ -129,6 +131,12 @@ func _test_kinder() -> void:
 	for m in monsters:
 		shares_start = shares_start or level.room_at(m.global_position) == level.room_at(robot.global_position)
 	_check(not shares_start, "no monster shares the start room with you")
+	var textured := 0
+	for mi: MeshInstance3D in world.find_children("*", "MeshInstance3D", true, false):
+		var mat := mi.material_override as StandardMaterial3D
+		if mat and mat.albedo_texture and mat.uv1_world_triplanar:
+			textured += 1
+	_check(not Looks.has_surface("plaster") or textured > 50, "walls, floor and ceiling wear real textures (%d pieces)" % textured)
 	var tall: CharacterBody3D
 	var giant: CharacterBody3D
 	for m in monsters:

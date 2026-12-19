@@ -8,8 +8,18 @@ build/
 *.xcresult
 # OS
 .DS_Store
-# Mixamo/Meshy downloads stay on the Mac (big; tools/build_monster_model.py turns them into models/<name>.glb)
+# Mixamo/Meshy downloads stay on the Mac (big; tools/build_monster_model.py turns them into models/<name>.glb,
+# tools/build_prop.py turns models/props/<name>.glb into props/<name>.glb)
 models/*/*.fbx
 models/*/*.png
 models/*/*.jpg
 models/*/*.glb
+models/*/*.obj
+models/*/*.mtl
+models/*/*.zip
+# ...but the textures keep their import settings (GPU-compressed for the iPhone, normal maps marked)
+!textures/**/*.import
+models/props/*-unzipped/
+# Godot unpacks the pictures inside each prop .glb next to it on import - no need to keep copies
+props/**/*.jpg
+props/**/*.png

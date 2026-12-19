@@ -1,0 +1,1 @@
+stand-in drawn with code by Claude - replace with: python3 tools/get_textures.py --replace
