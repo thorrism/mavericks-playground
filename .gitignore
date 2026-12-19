@@ -20,3 +20,6 @@ models/*/*.zip
 # ...but the textures keep their import settings (GPU-compressed for the iPhone, normal maps marked)
 !textures/**/*.import
 models/props/*-unzipped/
+# Godot unpacks the pictures inside each prop .glb next to it on import - no need to keep copies
+props/**/*.jpg
+props/**/*.png

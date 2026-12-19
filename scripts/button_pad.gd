@@ -8,6 +8,7 @@ signal pressed
 
 var is_pressed := false
 var _cap: MeshInstance3D
+var _model: Node3D
 
 
 func _ready() -> void:
@@ -58,6 +59,16 @@ func _on_body_entered(body: Node3D) -> void:
 		press()
 
 
+## A real model (props/button.glb) stands in for the cylinders: the base becomes a glowing ring in
+## the button's colour round it, so you still know which door it opens.
+func use_model(model: Node3D) -> void:
+	_model = model
+	_cap.visible = false
+	var base: MeshInstance3D = get_child(0)
+	base.material_override = _cap.material_override
+	base.scale = Vector3(1.2, 0.5, 1.2)
+
+
 func press() -> void:
 	if is_pressed:
 		return
@@ -73,6 +84,8 @@ func press() -> void:
 	add_child(sound)
 	var tween := create_tween()
 	tween.tween_property(_cap, "position:y", 0.12 + 0.04, 0.15)
+	if _model:
+		tween.parallel().tween_property(_model, "position:y", _model.position.y - 0.08, 0.15)
 	var mat: StandardMaterial3D = _cap.material_override
 	mat.albedo_color = Color("6ad14f")
 	mat.emission = Color("6ad14f")

@@ -851,6 +851,13 @@ func _build_level() -> void:
 					toy.position = pos + Vector3(0, 0.8, 0)
 					_world.add_child(toy)
 					_tint_toy(toy, TOY_COLORS[toy_index % TOY_COLORS.size()])
+					var toy_model := _prop(toy, "toy%d" % (toy_index + 1), Vector3(0, -0.45, 0), Vector3(0.8, 0.8, 0.8))
+					if toy_model == null:
+						toy_model = _prop(toy, "toy", Vector3(0, -0.45, 0), Vector3(0.8, 0.8, 0.8))
+					if toy_model:
+						toy.get_node("Block").visible = false
+						if toy.has_node("Ball"):
+							toy.get_node("Ball").visible = false
 					toy_index += 1
 					_toy_count = toy_index
 				"L":
@@ -867,6 +874,8 @@ func _build_level() -> void:
 					else:
 						lamp.position = pos + Vector3(0, wall_height - 0.2, 0)
 					_world.add_child(lamp)
+					if not outdoors and _prop(lamp, "lamp", Vector3(0, -0.03, 0), Vector3(1.3, 0.22, 0.5)):
+						lamp.get_node("Fixture").visible = false   # the glowing tube stays: it's what flickers
 					lamp_index += 1
 				"X":
 					exit_door = _make_door(pos, EXIT_COLOR, _door_faces_x(row, col, rows, cols), Vector2i(col, row))
@@ -903,6 +912,9 @@ func _build_level() -> void:
 						button.color = DOOR_COLORS[idx % DOOR_COLORS.size()]
 						button.position = pos
 						_world.add_child(button)
+						var pad := _prop(button, "button", Vector3(0, 0.02, 0), Vector3(1.2, 0.35, 1.2))
+						if pad:
+							button.use_model(pad)
 						if not buttons.has(ch):
 							buttons[ch] = []
 						buttons[ch].append(button)
@@ -1210,6 +1222,17 @@ func _make_door(pos: Vector3, color: Color, along_x: bool, cell: Vector2i) -> St
 	door.opened.connect(func(): _grid.set_point_solid(cell, false))   # monsters can follow you through
 	door.closed.connect(func(): _grid.set_point_solid(cell, true))
 	_world.add_child(door)
+	# a real door model fills the doorway and slides up with it; coloured doors are tinted to match their button
+	var exit := color == EXIT_COLOR
+	var slab: MeshInstance3D = door.get_child(0)
+	var model := _prop(slab, "exit-door" if exit else "door", Vector3(0, -wall_height / 2.0, 0), Vector3(TILE, wall_height, 0.4), 0.0 if along_x else PI / 2.0, true)
+	if model:
+		slab.mesh = null
+		for child in slab.get_children():
+			if child is MeshInstance3D:
+				child.visible = false
+		if not exit:
+			Looks.tint(model, color.lightened(0.25))
 	return door
 
 
@@ -1477,8 +1500,8 @@ func _hide_look(node: Node) -> void:
 
 
 ## A prop model from props/ (see looks.gd), or null if there isn't one for this chapter.
-func _prop(parent: Node3D, name: String, pos: Vector3, fit: Vector3, yaw := 0.0) -> Node3D:
-	return Looks.place_prop(parent, chapter_def.get("theme", "classroom"), name, pos, fit, yaw)
+func _prop(parent: Node3D, name: String, pos: Vector3, fit: Vector3, yaw := 0.0, stretch := false) -> Node3D:
+	return Looks.place_prop(parent, chapter_def.get("theme", "classroom"), name, pos, fit, yaw, stretch)
 
 
 func _tint_toy(toy: Node3D, color: Color) -> void:

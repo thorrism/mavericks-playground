@@ -13,7 +13,8 @@ class_name Looks
 ##    for that thing. props/<theme>/<name>.glb wins over props/<name>.glb, so the library can have
 ##    bookcases while the hallway has lockers in the same "shelf" slot. The game scales each model
 ##    to fit its tile, so the size it came out of Meshy doesn't matter. Collisions stay the
-##    simple invisible boxes they always were.
+##    simple invisible boxes they always were. Also: button, door, exit-door, lamp, and toy (or
+##    toy1 ... toy6 for a different one each).
 ##
 ## Anything missing falls back to the old coloured blocks, so nothing breaks.
 
@@ -78,8 +79,9 @@ static func prop_scene(theme_name: String, name: String) -> PackedScene:
 
 
 ## Put prop `name` under `parent` at `pos`, turned `yaw`, scaled to fit inside `fit` (width x height x
-## depth, metres) and standing on the floor. Returns the model, or null if there isn't one.
-static func place_prop(parent: Node3D, theme_name: String, name: String, pos: Vector3, fit: Vector3, yaw := 0.0) -> Node3D:
+## depth, metres) and standing on the floor. `stretch` fills `fit` exactly instead of keeping the model's
+## shape (for doors, which must fill their doorway). Returns the model, or null if there isn't one.
+static func place_prop(parent: Node3D, theme_name: String, name: String, pos: Vector3, fit: Vector3, yaw := 0.0, stretch := false) -> Node3D:
 	var scene := prop_scene(theme_name, name)
 	if scene == null:
 		return null
@@ -88,18 +90,34 @@ static func place_prop(parent: Node3D, theme_name: String, name: String, pos: Ve
 	if box.size.x <= 0.0001 or box.size.y <= 0.0001:
 		model.queue_free()
 		return null
-	var s := minf(fit.y / box.size.y, minf(fit.x / maxf(box.size.x, 0.0001), fit.z / maxf(box.size.z, 0.0001)))
+	var s3 := Vector3(fit.x / maxf(box.size.x, 0.0001), fit.y / box.size.y, fit.z / maxf(box.size.z, 0.0001))
+	var s := minf(s3.y, minf(s3.x, s3.z))
+	if not stretch:
+		s3 = Vector3.ONE * s
 	var holder := Node3D.new()
 	holder.name = "Prop_" + name
 	holder.position = pos
 	holder.rotation.y = yaw
 	parent.add_child(holder)
-	model.scale = Vector3.ONE * s
+	model.scale = s3
 	# centre it on the spot, feet on the floor
 	var centre := box.get_center()
-	model.position = Vector3(-centre.x * s, -box.position.y * s, -centre.z * s)
+	model.position = Vector3(-centre.x * s3.x, -box.position.y * s3.y, -centre.z * s3.z)
 	holder.add_child(model)
 	return model
+
+
+## Tint every mesh in `model` by multiplying its colours with `color` (doors take their button's colour).
+static func tint(model: Node, color: Color) -> void:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = color
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).material_overlay = mat
+	if model is MeshInstance3D:
+		(model as MeshInstance3D).material_overlay = mat
 
 
 ## Size of everything visible in `node` (and below), in the space of whoever holds it.
